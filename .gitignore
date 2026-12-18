@@ -1,0 +1,27 @@
+# =============================================================================
+# .gitignore: files and folders that GitHub Desktop should NOT upload
+# =============================================================================
+# The private package folder (virtual environment). It is hundreds of MB and
+# everyone builds their own from pyproject.toml, so it never goes to GitHub.
+.venv/
+
+# Files Python creates by itself to start faster. Safe to ignore.
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+
+# Positron / VS Code settings for this computer only
+.vscode/
+.positron/
+
+# Tests
+.pytest_cache/
+
+# Whale photos and measurements must not go to GitHub
+*-measurements.png
+*-points.json
+*.whale_morphology
+*.m.csv
+replaced_measurements/

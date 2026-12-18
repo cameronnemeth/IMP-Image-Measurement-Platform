@@ -1,0 +1,877 @@
+# =============================================================================
+# main_window.py: the window, the image list, and saving
+# =============================================================================
+
+import copy
+import csv
+import json
+import os
+import re
+import sys
+import time
+
+from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtGui import QActionGroup, QColor, QIcon, QImageReader, QKeySequence, QPainter, QPen, QPixmap, QShortcut
+from PySide6.QtWidgets import (
+    QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QListWidget,
+    QListWidgetItem, QMainWindow, QMenu, QMessageBox, QProgressBar, QPushButton, QSplitter, QTableWidget,
+    QTableWidgetItem, QTabWidget, QTextBrowser, QToolButton, QVBoxLayout, QWidget)
+
+from . import APP_NAME, __version__, open_files, preferences, theme
+from .canvas import HINTS, Canvas
+from .core import compare, files, flight, quality, shape
+from .core import measurements as ms
+from .panels import ImageBar, MeasurePanel, PreferencesPanel
+from .quality_panel import QualityPanel
+
+TOOLS = [("edit", "Edit", "V"), ("length", "Length", "L"), ("body", "Body condition", "B"),
+         ("area", "Area", "A"), ("fill", "Fill blowhole", "F")]
+NAMES = {"length": ["TL"], "body": ["TL"], "area": ["Left", "Right"], "fill": ["Left", "Right"]}
+
+HELP = """
+<h2>Body condition</h2>
+<ol>
+<li>Press <b>B</b>. Click the tip of the rostrum, the blowhole and the dorsal fin, then <b>double-click</b>
+the fluke notch. If the body is bent, add as many points as you need along the middle.</li>
+<li>Choose <b>Calf</b> or <b>Adult or juvenile</b> on the right. (Images with "calf" in the name are set for you.)</li>
+<li>The width handles start at the average body shape. Fix the ones that are furthest off first: the others
+follow. Handles you have placed turn red and are never moved for you. The two on the fluke (95%) affect nothing
+else.</li>
+<li><b>Click a white handle</b> that is already right to lock it in. <b>Click a red one</b> to have it guessed again
+from the other red ones.</li>
+<li>Can't see the edge (foam, spray)? <b>Right-click</b> a handle to mark it hidden, or hold <b>Ctrl and drag
+a box</b> around several. Hidden handles are estimated from the rest of the body and recorded as estimated.</li>
+<li><b>Save and next</b>. If some widths are still guesses, it asks whether you have checked them.</li>
+</ol>
+<h2>Quality check</h2>
+<p>In the <b>Quality check</b> tab, score six things from 1 (good) to 3 (poor). With that tab open you can just press
+<b>1</b>, <b>2</b> or <b>3</b>, and it moves to the next one. The raw scores go at the bottom of the .m.csv, as <i>NA</i> if you
+skip them.</p>
+<h2>Blowholes</h2>
+<p>Press <b>F</b>, zoom in, check the name at the top (Left or Right), and click the dark part. Adjust the edge with
+the slider, or drag its points. You can also outline it by hand with <b>A</b>.</p>
+<h2>Mouse</h2>
+<table cellpadding=4>
+<tr><td><b>Scroll</b></td><td>Zoom in and out at the mouse</td></tr>
+<tr><td><b>Shift + drag</b></td><td>Move the photo around, never placing or moving a point. Dragging an empty part of
+the photo, or holding the middle button, works too</td></tr>
+<tr><td><b>Drag a point or handle</b></td><td>Move it, any time, even after saving</td></tr>
+<tr><td><b>Click the line</b></td><td>Add a point there, and drag it if you like (a + shows where). Works with the Edit, Area and Fill blowhole tools</td></tr>
+<tr><td><b>Right-click a point</b></td><td>Remove it (or press Delete with the mouse on it)</td></tr>
+<tr><td><b>Click a handle</b></td><td>White: lock it in where it is. Red: have it guessed again</td></tr>
+</table>
+<h2>Keys</h2>
+<table cellpadding=4>
+<tr><td><b>V L B A F</b></td><td>Edit, Length, Body condition, Area, Fill blowhole</td></tr>
+<tr><td><b>Ctrl+Z, Ctrl+Y</b></td><td>Undo, redo</td></tr>
+<tr><td><b>Arrow keys</b></td><td>Nudge the point under the mouse by 1 pixel (Shift: 0.2)</td></tr>
+<tr><td><b>Delete</b></td><td>Remove the point under the mouse, or else the whole selected measurement</td></tr>
+<tr><td><b>Page Up, Page Down</b></td><td>Previous, next image</td></tr>
+<tr><td><b>Ctrl+S, Ctrl+Enter</b></td><td>Save, save and next</td></tr>
+<tr><td><b>H</b></td><td>Hide or show the selected measurement, to look underneath. Shift+H: all of them (the saved
+picture always shows everything)</td></tr>
+<tr><td><b>0</b></td><td>Show the whole photo</td></tr>
+</table>
+<h2>Line types</h2>
+<p><b>Smooth</b> passes through every point you click. <b>Bezier</b> only passes near the middle ones,
+so it comes out a little short on a bent whale. It is the curve MorphoMetriX uses, so pick it to match older measurements. The panel shows all
+three lengths, and the saved points file records all three.</p>
+<h2>Reopening</h2>
+<p>Saving makes a small file ending in <b>.whale_morphology</b> next to the photo. Double-click it to come straight back
+to that photo with every point where you left it, even when the app is closed. Keep it in the same folder as the photo.</p>
+<h2>Checking against MorphoMetriX</h2>
+<p>If an image was measured in MorphoMetriX, tick <b>Show the difference from MorphoMetriX</b> under the measurement. For
+a fair check, leave it off until you have finished that image. When you save, the MorphoMetriX files are
+moved to a subfolder, never deleted. Then ⚙ → <b>Compare folder with MorphoMetriX</b> lists every image measured both ways.
+If the MorphoMetriX files are in a different folder, use <b>Compare with another folder</b>.</p>
+<h2>Learning</h2>
+<p>When you save a whale where you placed at least 6 handles yourself, its shape joins the average used for the next
+guesses on this computer.</p>
+"""
+
+
+def mark_icon(kind):
+    """The dot beside each image: filled teal = measured here, ring = measured
+    somewhere else (a .csv exists), empty = not measured."""
+    pix = QPixmap(32, 32)
+    pix.fill(Qt.transparent)
+    p = QPainter(pix)
+    p.setRenderHint(QPainter.Antialiasing)
+    teal = QColor(theme.TEAL)
+    if kind == "app":
+        p.setBrush(teal)
+        p.setPen(Qt.NoPen)
+        p.drawEllipse(4, 4, 24, 24)
+        p.setPen(QPen(QColor("white"), 4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        p.drawLine(10, 17, 14, 21)
+        p.drawLine(14, 21, 22, 12)
+    else:
+        p.setPen(QPen(teal if kind == "csv" else QColor(theme.c("border")), 4))
+        p.drawEllipse(6, 6, 20, 20)
+    p.end()
+    return QIcon(pix)
+
+
+class MainWindow(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowIcon(theme.app_icon())
+        self.setAcceptDrops(True)
+        self.image_path, self.base, self.saved, self.names = None, None, None, {}
+        self.shape = shape.ShapeModel(preferences.learned_file())
+        self.canvas = Canvas(self.shape, preferences.style())
+        self.canvas.options.update(line=preferences.get("line", "smooth"), segments=preferences.get("segments", 20),
+                                   follow=preferences.get("follow", True))
+        self.canvas.namer = self._take_name
+        self.measure, self.looks_panel = MeasurePanel(self.canvas), PreferencesPanel(self.canvas)
+        self.details, self.quality = ImageBar(), QualityPanel()
+        self._build()
+        self._shortcuts()
+        self.canvas.changed.connect(self._changed)
+        self.canvas.moving.connect(self._title)
+        self.canvas.message.connect(self._hint)
+        self.canvas.tool_done.connect(lambda: self.choose_tool("edit"))
+        self.details.changed.connect(self._changed)
+        self.quality.changed.connect(self._changed)
+        self.choose_tool("body")
+        self._changed()
+        geometry = preferences.window_geometry()
+        if geometry:
+            self.restoreGeometry(geometry)
+        else:
+            self.resize(1440, 860)
+
+    # ---- Building the window --------------------------------------------------------
+    def _button(self, text, action, tip="", primary=False):
+        b = QPushButton(text)
+        b.setFocusPolicy(Qt.NoFocus)
+        b.setToolTip(tip)
+        b.clicked.connect(lambda: action())
+        if primary:
+            b.setProperty("primary", True)
+        return b
+
+    def _build(self):
+        # Top bar
+        top = QFrame(objectName="topbar")
+        lay = QHBoxLayout(top)
+        lay.setContentsMargins(12, 9, 12, 9)
+        self.filename = QLabel("No image open", objectName="filename")
+        self.filename.setMinimumWidth(80)
+        self.b_prev = self._button("\u25c0  Previous", lambda: self.step(-1), "Page Up")
+        self.b_next = self._button("Next  \u25b6", lambda: self.step(1), "Page Down")
+        self.b_undo = self._button("Undo", self.canvas.undo, "Ctrl+Z")
+        self.b_redo = self._button("Redo", self.canvas.redo, "Ctrl+Y")
+        self.b_save = self._button("Save", self.save, "Ctrl+S")
+        self.b_save_next = self._button("Save and next", self.save_next, "Ctrl+Enter", primary=True)
+        self.gear = QToolButton()
+        self.gear.setFocusPolicy(Qt.NoFocus)
+        self.gear.setPopupMode(QToolButton.InstantPopup)
+        self.gear.setMenu(self._menu())
+        for w in (self._button("Open folder", self.open_folder), self._button("Open image", self.open_image),
+                  self.b_prev, self.b_next):
+            lay.addWidget(w)
+        lay.addSpacing(10)
+        lay.addWidget(self.filename, 1)
+        for w in (self.b_undo, self.b_redo, self.b_save, self.b_save_next, self.gear):
+            lay.addWidget(w)
+
+        self.gear.setIcon(theme.tool_icon("gear", theme.GREEN))
+        self.gear.setIconSize(QSize(20, 20))
+
+        # Tools
+        tools = QFrame(objectName="tools")
+        lay = QHBoxLayout(tools)
+        lay.setContentsMargins(12, 6, 12, 6)
+        self.tools = {}
+        for name, text, key in TOOLS:
+            b = QToolButton(text=text, checkable=True, autoExclusive=True)
+            b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+            b.setIconSize(QSize(20, 20))
+            b.setFocusPolicy(Qt.NoFocus)
+            b.setToolTip(f"{text} ({key})")
+            b.clicked.connect(lambda _=False, n=name: self.choose_tool(n))
+            lay.addWidget(b)
+            self.tools[name] = b
+        lay.addSpacing(14)
+        self.name_label = QLabel("Name")
+        self.name = QComboBox(editable=True)
+        self.name.setMinimumWidth(110)
+        self.name.setInsertPolicy(QComboBox.NoInsert)
+        self.name.lineEdit().textEdited.connect(self._typed_name)
+        self.name.activated.connect(lambda: (self._typed_name(self.name.currentText()), self.canvas.setFocus()))
+        self.name.lineEdit().returnPressed.connect(self.canvas.setFocus)
+        lay.addWidget(self.name_label)
+        lay.addWidget(self.name)
+        self.whale = QLabel("")
+        self.whale.setProperty("role", "chip")
+        self.whale.setToolTip("From the day's photogrammetry sheet")
+        self.whale.hide()
+        lay.addSpacing(8)
+        lay.addWidget(self.whale)
+        lay.addStretch(1)
+        self.zoom_label = QLabel("")
+        self.zoom_label.setProperty("role", "note")
+        lay.addWidget(self.zoom_label)
+        for text, action, tip in (("\u2212", lambda: self.canvas.zoom(1 / 1.5), "Zoom out"),
+                                  ("+", lambda: self.canvas.zoom(1.5), "Zoom in"),
+                                  ("Fit", self.canvas.fit, "Show the whole photo (0)")):
+            lay.addWidget(self._button(text, action, tip))
+        timer = QTimer(self, interval=150)                   # keeps the zoom % up to date
+        timer.timeout.connect(lambda: self.zoom_label.setText(
+            f"{self.canvas.scale * self.devicePixelRatioF() * 100:.0f}%" if self.canvas.image is not None else ""))
+        timer.start()
+
+        # Image list
+        self.list = QListWidget()
+        self.list.setFocusPolicy(Qt.NoFocus)
+        self.list.setTextElideMode(Qt.ElideMiddle)
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.list.itemClicked.connect(lambda item: self.go_to(item.data(Qt.UserRole)))
+        self.only = QCheckBox("Only not measured")
+        self.only.setFocusPolicy(Qt.NoFocus)
+        self.only.toggled.connect(self._filter)
+        self.progress, self.bar = QLabel(""), QProgressBar()
+        self.bar.setTextVisible(False)
+        left = QWidget()
+        lay = QVBoxLayout(left)
+        lay.setContentsMargins(10, 10, 6, 10)
+        for w in (self.progress, self.bar, self.only):
+            lay.addWidget(w)
+        lay.addWidget(self.list, 1)
+
+        self.hint = QLabel("", objectName="hint")
+        self.hint.setWordWrap(True)
+        self.hint.setAlignment(Qt.AlignCenter)
+        self.hint.setMinimumHeight(48)                       # always room for two lines, so the photo never jumps
+        middle = QWidget()
+        lay = QVBoxLayout(middle)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        lay.addWidget(self.hint)
+        lay.addWidget(self.canvas, 1)
+        lay.addWidget(self.details)
+
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self.measure, "Measure")
+        self.tabs.addTab(self.quality, "Quality check")
+        self.tabs.addTab(self.looks_panel, "Preferences")
+        self.tabs.currentChanged.connect(lambda i: i == 0 and self.measure.refresh())
+        self.tabs.setMinimumWidth(365)
+
+        split = QSplitter()
+        for w in (left, middle, self.tabs):
+            split.addWidget(w)
+        split.setStretchFactor(1, 1)
+        split.setSizes([250, 830, 370])
+        split.setChildrenCollapsible(False)
+        box = QWidget()
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        lay.addWidget(top)
+        lay.addWidget(tools)
+        lay.addWidget(split, 1)
+        self.setCentralWidget(box)
+
+    def _menu(self):
+        menu = QMenu(self)
+        menu.addAction("How to use", self.help)
+        menu.addSeparator()
+        group, mode = QActionGroup(self), preferences.get("theme", "light")
+        for name, text in (("light", "Light"), ("dark", "Dark"), ("system", "Match my computer")):
+            a = menu.addAction(text, lambda n=name: self.set_theme(n))
+            a.setCheckable(True)
+            a.setChecked(mode == name)
+            group.addAction(a)
+        menu.addSeparator()
+        menu.addAction("Compare folder with MorphoMetriX...", lambda: self.compare_folder())
+        menu.addAction("Compare with another folder...", self.compare_elsewhere)
+        menu.addAction("Learned body shapes...", self.learned)
+        menu.addAction("About", lambda: QMessageBox.information(self, "About", f"{APP_NAME} {__version__}"))
+        return menu
+
+    def _shortcuts(self):
+        for keys, action in ((QKeySequence.Undo, self.canvas.undo), ("Ctrl+Y", self.canvas.redo),
+                             ("Ctrl+Shift+Z", self.canvas.redo), ("Ctrl+S", self.save),
+                             ("Ctrl+Return", self.save_next), ("Ctrl+Enter", self.save_next),
+                             ("PgUp", lambda: self.step(-1)), ("PgDown", lambda: self.step(1)),
+                             ("0", self.canvas.fit), ("H", lambda: self.canvas.set_hidden(False if self.canvas.hidden else "one")),
+                             ("Shift+H", lambda: self.canvas.set_hidden(False if self.canvas.hidden else "all")),
+                             ("+", lambda: self.canvas.zoom(1.5)),
+                             ("-", lambda: self.canvas.zoom(1 / 1.5)), ("Ctrl+O", self.open_folder), ("F1", self.help)):
+            QShortcut(QKeySequence(keys), self, action)
+        for n in (1, 2, 3):
+            QShortcut(QKeySequence(str(n)), self, lambda n=n: self._press_score(n))
+        for name, _, key in TOOLS:
+            QShortcut(QKeySequence(key), self, lambda n=name: self.choose_tool(n))
+
+    def _press_score(self, n):
+        if self.tabs.currentWidget() is self.quality and self.image_path:
+            self.quality.score_next(n)
+
+    def set_theme(self, mode):
+        preferences.put("theme", mode)
+        theme.apply(QApplication.instance(), mode)
+        self._tool_icons()
+        self._marks()
+        self.canvas.update()
+
+    def _tool_icons(self):
+        for name, b in self.tools.items():
+            b.setIcon(theme.tool_icon(name, theme.WHITE if b.isChecked() else theme.c("text")))
+
+    # ---- Tools and names ----------------------------------------------------------------
+    def choose_tool(self, tool):
+        self.tools[tool].setChecked(True)
+        self.canvas.set_tool(tool)
+        self._tool_icons()
+        self._show_name()
+        self._hint("")
+
+    def _hint(self, text):
+        self.hint.setText(text or HINTS[self.canvas.tool])
+
+    def _next_name(self, tool):
+        """The first usual name not used yet in this image."""
+        used = {m["name"].lower() for m in self.canvas.items}
+        for name in NAMES[tool]:
+            if name.lower() not in used:
+                return name
+        if tool == "fill":
+            return ""                                  # a whale has two blowholes: no third name
+        word, n = ("Area" if tool == "area" else "Length"), 2
+        if word.lower() not in used:
+            return word
+        while f"{word}{n}".lower() in used:
+            n += 1
+        return f"{word}{n}"
+
+    def _show_name(self):
+        tool = self.canvas.tool
+        for w in (self.name, self.name_label):
+            w.setVisible(tool != "edit")
+        if tool != "edit":
+            self.name.clear()
+            self.name.addItems(NAMES[tool])
+            self.name.setCurrentText(self.names.get(tool) or self._next_name(tool))
+
+    def _typed_name(self, text):
+        self.names[self.canvas.tool] = text.strip()
+
+    def _take_name(self, tool, peek=False):
+        """The name for the next measurement. peek: only look, don't use it up."""
+        name = self.names.get(tool) or self._next_name(tool)
+        if not peek:
+            self.names.pop(tool, None)
+        return name
+
+    # ---- Opening ---------------------------------------------------------------------------
+    def open_folder(self):
+        folder = QFileDialog.getExistingDirectory(self, "Choose a folder of images", preferences.get("folder", ""))
+        if folder:
+            self.load_folder(folder)
+
+    def open_image(self):
+        kinds = " ".join("*" + t for t in files.IMAGE_TYPES)
+        path, _ = QFileDialog.getOpenFileName(self, "Choose an image", preferences.get("folder", ""),
+                                              f"Images ({kinds})")
+        if path:
+            self.load_folder(os.path.dirname(path), path)
+
+    def open_path(self, path):
+        """Opens a folder, a photo or a saved points file."""
+        if os.path.isdir(path):
+            self.load_folder(path)
+        elif path.lower().endswith(files.IMAGE_TYPES):
+            self.load_folder(os.path.dirname(path), path)
+        elif path.lower().endswith((files.ENDING, *files.OLD_ENDINGS)):
+            if not os.path.isfile(path):
+                QMessageBox.warning(self, "Can't find this file", path)
+                return
+            image = files.image_of(path)
+            if image is None:
+                QMessageBox.warning(self, "Can't find the photo", f"{os.path.basename(path)} only holds the points. Put "
+                                    "the photo it belongs to in the same folder, then open it again.")
+            elif self.image_path is None or not _same(self.base, files.points_base(path)):
+                self.load_folder(os.path.dirname(path), image, path)
+
+    def load_folder(self, folder, start=None, points=None):
+        """Lists a folder's images and opens one (the first not measured yet).
+        points: the saved points to open with it, if not the usual ones."""
+        if not self.can_leave():
+            return
+        try:
+            found = files.list_images(folder)
+        except OSError as error:
+            QMessageBox.warning(self, "Can't open this folder", str(error))
+            return
+        if start:
+            start = os.path.abspath(start)
+            if files.is_distorted(start):
+                QMessageBox.warning(self, "Distorted Mavic image", "This image still has lens distortion. Undistort "
+                                    "it in AragoJ and measure the undistorted one (without _distorted in its name).")
+                return
+        paths = [os.path.abspath(f) for f in found]
+        if start and start not in paths:
+            paths.append(start)
+        if not paths:
+            QMessageBox.information(self, "No images", "There are no images to measure in this folder.\n\n"
+                                    "(Pictures ending in -measurements and Mavic images ending in _distorted are left out.)")
+            return
+        preferences.put("folder", folder)
+        self.list.clear()
+        for path in paths:
+            item = QListWidgetItem(os.path.basename(path))
+            item.setData(Qt.UserRole, path)
+            item.setToolTip(os.path.basename(path))
+            self.list.addItem(item)
+        self._marks()
+        self._load(start or next((p for p in paths if not files.status(p)), paths[0]), points)
+
+    def _paths(self, visible=True):
+        rows = [self.list.item(i) for i in range(self.list.count())]
+        return [r.data(Qt.UserRole) for r in rows if not (visible and r.isHidden())]
+
+    def go_to(self, path):
+        if path != self.image_path:
+            if self.can_leave():
+                self._load(path)
+            else:
+                self._select_row()
+
+    def step(self, by):
+        every, shown = self._paths(False), set(self._paths())
+        if self.image_path in every:
+            i = every.index(self.image_path) + by
+            while 0 <= i < len(every):
+                if every[i] in shown:
+                    return self.go_to(every[i])
+                i += by
+        self._hint("That was the last image." if by > 0 else "This is the first image.")
+
+    def _load(self, path, points=None):
+        reader = QImageReader(path)
+        reader.setAllocationLimit(2048)
+        image = reader.read()
+        if image.isNull():
+            QMessageBox.warning(self, "Can't open this image", f"{os.path.basename(path)}\n\n{reader.errorString()}")
+            self._select_row()
+            return
+        items, details, note, scores = [], dict(preferences.DETAILS), "", {}
+        camera = flight.find(path)
+        if camera:
+            details.update(focal=camera["focal"], pixel=camera["pixel"])
+        try:
+            points = points or files.find_points(path)
+            if points:
+                data = files.read_points(points)
+                items = data["measurements"]
+                for m in items:                        # fails here, not later, if a file is damaged
+                    m.pop("results", None)             # worked out again when saving
+                    ms.value(m)
+                    if m.get("widths"):
+                        ms.handles(m)
+                details.update(data.get("details", {}))
+                scores = data.get("quality", {})
+                size = data.get("image_size")
+                if size and size != [image.width(), image.height()]:
+                    note = "This photo is a different size than when it was measured, so the points may be off."
+            elif files.status(path) == "csv":
+                note = ("Already measured (there is a .csv), but not in this app, so its points can't be shown. "
+                        "Saving will ask before replacing it.")
+        except Exception:
+            items = []
+            QMessageBox.warning(self, "Can't read the saved points", f"{os.path.basename(points)} is damaged. "
+                                "The image opens without its measurements. The files have not been changed.")
+        self.image_path, self.names = path, {}
+        self.base = files.points_base(points) if points else files.stem(path)     # where its files are saved
+        old = compare.old_file(path)
+        try:
+            self.measure.old = compare.read_csv(old) if old else {}
+        except OSError:
+            self.measure.old = {}
+        self.canvas.hidden = False
+        lower = os.path.basename(path).lower()
+        if "calf" in lower:
+            self.canvas.options["group"] = "calf"
+        elif re.search("mother|escort|adult|juvenile|nuclear|primary|secondary|singer", lower):
+            self.canvas.options["group"] = "adult"
+        elif camera and camera.get("role"):
+            self.canvas.options["group"] = "calf" if camera["role"] == "calf" else "adult"
+        self.details.set(details)
+        self.quality.set(scores)
+        self.details.show_size(image.width(), image.height())
+        self.details.show_camera(camera)
+        self.whale.setText(self._which_whale(camera))
+        self.whale.setVisible(bool(self.whale.text()))
+        self.canvas.show_image(image, items)
+        self.saved = self._state()
+        self.measure.refresh()
+        self._select_row()
+        self.choose_tool("edit" if items else ("body" if self.canvas.tool == "edit" else self.canvas.tool))
+        self._changed()
+        self._hint(note)
+        self.canvas.setFocus()
+
+    @staticmethod
+    def _which_whale(camera):
+        """What the day's sheet says about the whale to measure in this photo."""
+        if not camera or not camera.get("role"):
+            return ""
+        which = camera["which"]
+        return f"Measure: {camera['role']}" + (f" ({which})" if which and which.lower() != camera["role"] else "")
+
+    def _select_row(self):
+        for i in range(self.list.count()):
+            if self.list.item(i).data(Qt.UserRole) == self.image_path:
+                self.list.setCurrentRow(i)
+                self.list.scrollToItem(self.list.item(i))
+
+    def _marks(self):
+        icons, done = {k: mark_icon(k) for k in ("", "csv", "app")}, 0
+        for i in range(self.list.count()):
+            item = self.list.item(i)
+            status = files.status(item.data(Qt.UserRole))
+            item.setIcon(icons[status])
+            item.setData(Qt.UserRole + 1, status)
+            done += bool(status)
+        n = self.list.count()
+        self.progress.setText(f"{done} of {n} measured" if n else "No folder open")
+        self.bar.setRange(0, max(1, n))
+        self.bar.setValue(done)
+        self._filter()
+
+    def _filter(self):
+        for i in range(self.list.count()):
+            item = self.list.item(i)
+            item.setHidden(self.only.isChecked() and bool(item.data(Qt.UserRole + 1))
+                           and item.data(Qt.UserRole) != self.image_path)
+
+    # ---- Saving --------------------------------------------------------------------------------
+    def _state(self):
+        return copy.deepcopy((self.canvas.items, self.details.get(), self.quality.scores))
+
+    def unsaved(self):
+        return self.image_path is not None and (bool(self.canvas.drawing) or self._state() != self.saved)
+
+    def can_leave(self):
+        """Asks about unsaved changes. True if it is fine to move on."""
+        if not self.unsaved():
+            return True
+        answer = QMessageBox.question(
+            self, "Save your measurements?", f"{os.path.basename(self.image_path)} has changes that are not saved.",
+            QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel, QMessageBox.Save)
+        return answer == QMessageBox.Discard or (answer == QMessageBox.Save and self.save())
+
+    def _ask_replace(self, found):
+        """'replace', 'copy' or 'cancel'."""
+        box = QMessageBox(QMessageBox.Warning, "Replace existing files?",
+                          "This image already has measurement files:\n\n" + "\n".join(map(os.path.basename, found)),
+                          parent=self)
+        ours = any(f.endswith((files.ENDING, *files.OLD_ENDINGS)) for f in found)
+        box.setInformativeText("Replace updates them with what is on screen." if ours else
+                               "These were not made by this app. If you replace them, the old ones are moved to a "
+                               f"folder called {files.OLD_FOLDER}.")
+        replace = box.addButton("Replace", QMessageBox.DestructiveRole)
+        both = box.addButton("Keep both", QMessageBox.AcceptRole)
+        cancel = box.addButton(QMessageBox.Cancel)
+        box.setDefaultButton(cancel)
+        box.setEscapeButton(cancel)
+        box.exec()
+        return {replace: "replace", both: "copy"}.get(box.clickedButton(), "cancel")
+
+    def _ask_guesses(self, n, total):
+        """'checked', 'guesses' (save as they are) or 'back'."""
+        box = QMessageBox(QMessageBox.Question, "Some widths are still guesses",
+                          f"{n} of {total} body widths are still guesses (white handles).", parent=self)
+        box.setInformativeText("Have you checked that they sit on the edge of the body? The .m.csv doesn't show which "
+                               "ones are guesses.")
+        back = box.addButton("Go back", QMessageBox.RejectRole)
+        checked = box.addButton("Mark as checked and save", QMessageBox.AcceptRole)
+        guesses = box.addButton("Save as guesses", QMessageBox.DestructiveRole)
+        box.setDefaultButton(back)
+        box.setEscapeButton(back)
+        box.exec()
+        return {checked: "checked", guesses: "guesses"}.get(box.clickedButton(), "back")
+
+    def _ask_quality(self, n):
+        """'check' (go there first), 'save' (without it) or 'back'."""
+        box = QMessageBox(QMessageBox.Question, "Quality check not finished",
+                          "The quality check hasn't been done for this photo." if n == 0 else
+                          f"Only {n} of {len(quality.NAMES)} quality scores have been filled in.", parent=self)
+        box.setInformativeText("Any that are missing are saved as NA.")
+        check = box.addButton("Go to quality check", QMessageBox.AcceptRole)
+        save = box.addButton("Save without", QMessageBox.DestructiveRole)
+        back = box.addButton(QMessageBox.Cancel)
+        box.setDefaultButton(check)
+        box.setEscapeButton(back)
+        box.exec()
+        return {check: "check", save: "save"}.get(box.clickedButton(), "back")
+
+    def save(self):
+        """Writes the .csv, the picture and the points file. True if saved."""
+        if self.image_path is None:
+            return False
+        if self.measure.name.hasFocus():
+            self.measure.name.clearFocus()                 # takes in a name still being typed
+        if self.canvas.drawing:
+            self._hint("Finish the measurement you are drawing first (double-click or Enter), or press Esc.")
+            return False
+        items = self.canvas.items
+        problem = ms.problem(items)
+        if problem:
+            QMessageBox.information(self, "Not saved yet", problem)
+            return False
+        if self.saved == self._state() and os.path.isfile(files.output_paths(self.base)["points"]) \
+                and os.path.isfile(files.output_paths(self.base)["csv"]):
+            self._hint("Already saved.")
+            return True
+        if not self.quality.done() and any(m["kind"] == "length" for m in items):     # not for blowholes alone
+            answer = self._ask_quality(quality.scored(self.quality.scores))
+            if answer == "check":
+                self.tabs.setCurrentWidget(self.quality)
+                self._hint("Score each one from 1 (good) to 3 (poor), then save again.")
+            if answer != "save":
+                return False
+        n, total = ms.guessed(items)
+        if n:
+            widths_are = self._ask_guesses(n, total)
+            if widths_are == "back":
+                self.choose_tool("edit")
+                self.canvas.select(next(i for i, m in enumerate(items) if ms.guessed([m])[0]))
+                self._hint("White handles are still guesses. Click one to lock it in, or drag it to the edge of the body.")
+                return False
+        base, moved = self.base, []
+        found = files.existing(base)
+        if found:
+            choice = self._ask_replace(found)
+            if choice == "cancel":
+                return False
+            if choice == "copy":
+                base = files.free_base(base)
+        if n and widths_are == "checked":
+            self.canvas.accept_guesses()
+            items = self.canvas.items
+        paths, details = files.output_paths(base), self.details.get()
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            text = files.csv_text(self.image_path, details, ms.results(items), quality.rows(self.quality.scores))
+            points = self._points_file(items, details)
+            picture = self.canvas.picture()
+            # The picture is the slow one: write it under another name, then swap them in together
+            temporary = paths["picture"] + ".tmp"
+            if not picture.save(temporary, "PNG", 80):
+                raise OSError("The picture could not be written. Is the drive full or read-only?")
+            if os.path.exists(paths["csv"]):
+                with open(paths["csv"], "a"):              # stops here if it is open in Excel
+                    pass
+            if not (found and choice == "copy"):
+                moved = files.set_aside(base)
+            files.write_text(paths["csv"], text)
+            files.write_text(paths["points"], points)
+            os.replace(temporary, paths["picture"])
+        except OSError as error:
+            QApplication.restoreOverrideCursor()
+            locked = isinstance(error, PermissionError)
+            QMessageBox.warning(self, "Not saved", ("One of the files is open in another program (Excel?), or you "
+                                "can't write to this folder. Close it and save again.\n\n" if locked else "")
+                                + str(error))
+            return False
+        finally:
+            if os.path.exists(paths["picture"] + ".tmp"):
+                os.remove(paths["picture"] + ".tmp")
+        QApplication.restoreOverrideCursor()
+        self.base = base
+        self._learn(items)
+        self.saved = self._state()
+        self._marks()
+        self._changed()
+        self._hint(f"Saved {os.path.basename(paths['csv'])}, its picture and its points. Double-click {os.path.basename(paths['points'])} to come back to it."
+                   + (f" The old files are in {files.OLD_FOLDER}." if moved else ""))
+        return True
+
+    def _points_file(self, items, details):
+        return json.dumps({
+            "app": APP_NAME, "version": __version__, "saved": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "image": os.path.basename(self.image_path),
+            "image_size": [self.canvas.image.width(), self.canvas.image.height()],
+            "details": details, "camera_settings_from": self.details.settings_from(),
+            "quality": self.quality.scores,
+            "measurements": [self._full(m) for m in items]}, indent=1)
+
+    @staticmethod
+    def _full(m):
+        """A measurement plus its results, so the file makes sense on its own."""
+        from .core import lines
+        result = {"size_pixels": ms.value(m)}
+        if m["kind"] == "length":
+            result["length_by_line_type"] = lines.all_lengths(m["points"])
+            if m["widths"]:
+                centers, a, b = ms.handles(m)
+                result.update(width_percent=(ms.fractions(m) * 100).round(4).tolist(),
+                              width_pixels=ms.widths(m).tolist(), centers=centers.tolist(),
+                              side_a=a.tolist(), side_b=b.tolist())
+        return {**m, "results": result}
+
+    def _learn(self, items):
+        for m in items:
+            w = m.get("widths")
+            if m["name"].upper() == "TL" and w and w["segments"] == 20 \
+                    and ms.placed_on_body(m) >= shape.MIN_PLACED:
+                try:
+                    self.shape.learn(os.path.normcase(self.image_path), w["group"], ms.widths(m) / ms.value(m))
+                except OSError:
+                    pass                                  # learning is a bonus: never stops a save
+
+    def save_next(self):
+        if self.save():
+            self.step(1)
+
+    # ---- Keeping the window up to date --------------------------------------------------------------
+    def _changed(self):
+        self._show_name()
+        self._title()
+        self.tabs.setTabText(self.tabs.indexOf(self.quality), "Quality check" + (" \u2713" if self.quality.done() else ""))
+
+    def _title(self):
+        is_open = self.image_path is not None
+        unsaved = self.unsaved()
+        name = os.path.basename(self.image_path) if is_open else "No image open"
+        self.filename.setText(name + ("   \u2022 not saved" if unsaved else ""))
+        self.setWindowTitle(f"{name} - {APP_NAME}" if is_open else APP_NAME)
+        for b in (self.b_prev, self.b_next, self.b_save, self.b_save_next):
+            b.setEnabled(is_open)
+        self.b_undo.setEnabled(bool(self.canvas.done or self.canvas.drawing))
+        self.b_redo.setEnabled(bool(self.canvas.undone))
+
+    def help(self):
+        box = QDialog(self)
+        box.setWindowTitle("How to use")
+        box.resize(680, 720)
+        text = QTextBrowser()
+        text.setHtml(HELP)
+        lay = QVBoxLayout(box)
+        lay.addWidget(text)
+        box.exec()
+
+    def learned(self):
+        n = self.shape.count()
+        box = QMessageBox(QMessageBox.Information, "Learned body shapes",
+                          f"{n} whale{'' if n == 1 else 's'} you corrected on this computer "
+                          f"{'has' if n == 1 else 'have'} been added to the average body shape (1,459 whales from 2026).",
+                          parent=self)
+        forget = box.addButton("Forget them", QMessageBox.DestructiveRole) if n else None
+        box.addButton(QMessageBox.Ok)
+        box.exec()
+        if forget is not None and box.clickedButton() is forget:
+            self.shape.forget()
+
+    def compare_elsewhere(self):
+        """The same, with the MorphoMetriX files in a different folder."""
+        folder = QFileDialog.getExistingDirectory(self, "Choose the folder with the MorphoMetriX files (it can have "
+                                                  "folders inside)", preferences.get("compare_folder", ""))
+        if folder:
+            preferences.put("compare_folder", folder)
+            self.compare_folder(folder)
+
+    def compare_folder(self, other=None):
+        """A table of every image in this folder measured both ways."""
+        rows = compare.folder(self._paths(visible=False), other)
+        if not rows:
+            QMessageBox.information(self, "Nothing to compare yet", "No image in this folder has been measured in both "
+                                    "MorphoMetriX and this app yet.")
+            return
+        head = ["Image", "Name", "MorphoMetriX (px)", "This app (px)", "Difference (px)", "Difference (%)",
+                "Widths difference (px)", "Widths difference (%)"]
+        lines_, sizes = [], []
+        for image, r in rows:
+            px, percent = compare.apart(r["old"], r["new"])
+            w = compare.widths_apart(r)
+            lines_.append([image, r["name"], f"{r['old']:.1f}", f"{r['new']:.1f}", f"{px:.1f}", f"{percent:.2f}"]
+                          + ([f"{w[0]:.1f}", f"{w[1]:.2f}"] if w else ["", ""]))
+
+        def average(name, pairs, unit="px"):
+            n = len(pairs)
+            px, percent = (sum(p[k] for p in pairs) / n for k in (0, 1))
+            sizes.append(f"<b>{name}</b>: {percent:.2f}% ({px:.1f} {unit}), from {n} whale{'' if n == 1 else 's'}")
+        for name in dict.fromkeys(r["name"].upper() for _, r in rows):
+            same = [r for _, r in rows if r["name"].upper() == name]
+            average(same[0]["name"] + (" (length)" if same[0]["kind"] == "length" else " (area)"),
+                    [compare.apart(r["old"], r["new"]) for r in same],
+                    "px" if same[0]["kind"] == "length" else "px\u00b2")
+        widths = [w for w in (compare.widths_apart(r) for _, r in rows) if w]
+        if widths:
+            average("Widths", widths)
+        box = QDialog(self)
+        box.setWindowTitle("Compared with MorphoMetriX")
+        box.resize(1060, 560)
+        table = QTableWidget(len(lines_), len(head))
+        table.setHorizontalHeaderLabels(head)
+        table.setEditTriggers(QTableWidget.NoEditTriggers)
+        table.verticalHeader().hide()
+        for i, line in enumerate(lines_):
+            for j, text in enumerate(line):
+                table.setItem(i, j, QTableWidgetItem(text))
+        table.resizeColumnsToContents()
+        summary = QLabel("Average absolute difference from MorphoMetriX:<br><br>" + "<br>".join(sizes) +
+                         "<br><br>Bigger and smaller count the same. Widths are averaged over the whole body, without the "
+                         "fluke (95%).")
+        summary.setWordWrap(True)
+        lay = QVBoxLayout(box)
+        lay.addWidget(summary)
+        lay.addWidget(table, 1)
+        lay.addWidget(self._button("Save as .csv, with every width",
+                                   lambda: self._save_table(compare.every_measurement(rows))))
+        box.exec()
+
+    def _save_table(self, rows):
+        path, _ = QFileDialog.getSaveFileName(self, "Save the table", os.path.join(
+            os.path.dirname(self.image_path), "comparison_with_MorphoMetriX.csv"), "CSV (*.csv)")
+        if path:
+            try:
+                with open(path, "w", newline="", encoding="utf-8-sig") as f:
+                    csv.writer(f).writerows(rows)
+            except OSError as error:
+                QMessageBox.warning(self, "Not saved", f"Is the file open in Excel?\n\n{error}")
+
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+
+    def dropEvent(self, event):
+        self.open_path(event.mimeData().urls()[0].toLocalFile())
+
+    def closeEvent(self, event):
+        if self.can_leave():
+            preferences.set_window_geometry(self.saveGeometry())
+            event.accept()
+        else:
+            event.ignore()
+
+
+def _same(a, b):
+    return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
+
+
+def run():
+    path = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 and os.path.exists(sys.argv[1]) else ""
+    if sys.platform == "win32":                           # shows the app's own icon in the taskbar
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_NAME)
+    app = QApplication.instance() or QApplication(sys.argv)
+    app.setApplicationName(APP_NAME)
+    if path and open_files.send(path):                    # already open: it opens the file there
+        return
+    theme.apply(app, preferences.get("theme", "light"))
+    window = MainWindow()
+    window.show()
+    open_files.listen(window)
+    try:
+        if open_files.register():
+            open_files.refresh_icons()
+    except OSError:
+        pass                                              # only double-clicking needs it
+    if path:
+        QTimer.singleShot(0, lambda: window.open_path(path))
+    sys.exit(app.exec())

@@ -1,0 +1,62 @@
+# whale_morphology
+
+Measure length, body condition (widths) and areas of whales in drone images. (Placeholder name.)
+
+## First time only (Windows)
+
+1. Open this folder in Positron (File → Open Folder).
+2. In Positron's Terminal, paste these two lines, one at a time:
+
+   ```
+   py -m venv .venv
+   .venv\Scripts\python -m pip install -e .
+   ```
+
+3. Choose the `.venv` Python in Positron's interpreter menu (top right).
+
+## Running it
+
+Open `whale_morphology/main.py` in Positron and press Run. In the app, ⚙ → How to use lists every step, mouse action and key.
+
+Mac: use `python3 -m venv .venv` and `.venv/bin/python -m pip install -e .`
+
+## What it saves
+
+For `NAME.png`, next to the image:
+
+| File | What it is |
+|---|---|
+| `NAME.m.csv` | Measurements, in the same layout as MorphoMetriX 2 |
+| `NAME.m-measurements.png` | The full-size image with the lines drawn on it |
+| `NAME.whale_morphology` | Every point. Double-click it to reopen the photo and change them (start the app once first, so Windows knows the file) |
+
+It always asks before replacing an existing `.csv`. Files from MorphoMetriX are moved to `replaced_measurements`, never deleted.
+
+In the points file, each width handle is `guess` (placed by the app), `placed` (by you) or `hidden` (edge not visible, so estimated).
+
+## Camera settings
+
+Focal length and pixel size are looked up for each image, in its folder and the folders above it:
+
+1. `..._photogrammetry_sheet.csv`: the row with this image's `filename`
+2. `video_metadata_<date>.csv`: the row of the video the image came from (image name starting with `YYYYMMDD_FF_VV`)
+3. `<video>_video_log.xlsx`: a Mavic video, so 19.35 mm and 0.0023 mm (3x camera) are used
+
+If none is found, the usual Astro settings are used (24 mm and 0.00575 mm, APS-C on) and the bar under the photo says so in red. The points file records where the settings came from. Altitude stays at 0, as in the lab protocol.
+
+## How the first guesses work
+
+`resources/average_shape.json` holds the average of width ÷ length along the body, and how widths vary together, for calves and for all other whales. When you place a handle, the others move to their most likely position given the ones you placed. Whales where you placed at least 6 handles also update the average used on your computer.
+
+## Tests
+
+```
+.venv\Scripts\python -m pip install -e .[test]
+.venv\Scripts\python -m pytest
+```
+
+## Making the app to share
+
+Once: `.venv\Scripts\python -m pip install -e .[build]`. Then double-click `build_windows.bat`. It makes `dist\whale_morphology-<version>-Windows.zip`: unzip it anywhere and double-click `whale_morphology.exe`.
+
+For a release, change the version in `whale_morphology/__init__.py` and `pyproject.toml`, add to `CHANGELOG.md`, commit and push, then publish a release on GitHub. It builds the Windows and Mac downloads itself.

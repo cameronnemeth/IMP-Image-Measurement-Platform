@@ -1,0 +1,701 @@
+# =============================================================================
+# panels.py: the panel on the right (Measure and Preferences), and
+#            the bar under the photo
+# =============================================================================
+
+from PySide6.QtCore import QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
+from PySide6.QtWidgets import (
+    QCheckBox, QColorDialog, QComboBox, QDoubleSpinBox, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QLabel,
+    QLineEdit, QListWidget, QListWidgetItem, QPushButton, QRadioButton, QScrollArea,
+    QMenu, QSlider, QSpinBox, QToolButton, QVBoxLayout, QWidget, QWidgetAction)
+
+from . import drawing, preferences, theme
+from .core import compare, lines
+from .core import measurements as ms
+
+
+def label(text, role=None, wrap=True):
+    w = QLabel(text)
+    w.setWordWrap(wrap)
+    if role:
+        w.setProperty("role", role)
+    return w
+
+
+def column(*widgets, margin=0):
+    box = QWidget()
+    lay = QVBoxLayout(box)
+    lay.setContentsMargins(margin, margin, margin, margin)
+    lay.setSpacing(7)
+    for w in widgets:
+        lay.addWidget(w)
+    return box
+
+
+def scrolling(box):
+    area = QScrollArea()
+    area.setWidgetResizable(True)
+    area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+    area.setWidget(box)
+    return area
+
+
+class NoWheel:
+    """Scrolling the panel must not change a setting by accident."""
+    def wheelEvent(self, event):
+        event.ignore()
+
+
+class Combo(NoWheel, QComboBox):
+    pass
+
+
+class Spin(NoWheel, QSpinBox):
+    pass
+
+
+class DoubleSpin(NoWheel, QDoubleSpinBox):
+    pass
+
+
+class Slider(NoWheel, QSlider):
+    def __init__(self, low, high, value):
+        super().__init__(Qt.Horizontal)
+        self.setRange(low, high)
+        self.setValue(value)
+
+
+def preference(canvas, owner, part, key):
+    """The right control for one drawing preference: a tick box, color,
+    shape, slider or number. Changes show at once and are remembered."""
+    value = canvas.style_[part][key]
+
+    def put(v):
+        canvas.style_[part][key] = v
+        canvas.style_changed_by = owner              # the other panel catches up when it is next shown
+        preferences.put("style", canvas.style_)
+        canvas.update()
+
+    if isinstance(value, bool):
+        w = QCheckBox()
+        w.setChecked(value)
+        w.toggled.connect(put)
+    elif isinstance(value, str) and value.startswith("#"):
+        w = ColorButton(value)
+        w.chosen.connect(put)
+    elif isinstance(value, str):
+        w = Combo()
+        w.addItems(drawing.CENTERS if key == "center" else drawing.SHAPES)
+        w.setCurrentText(value)
+        w.currentTextChanged.connect(put)
+    elif "opacity" in key:
+        w = Slider(0, 100, int(value))
+        w.valueChanged.connect(put)
+    elif key == "thickness":
+        w = DoubleSpin()
+        w.setRange(0.5, 12)
+        w.setSingleStep(0.5)
+        w.setDecimals(1)
+        w.setValue(value)
+        w.valueChanged.connect(put)
+    else:
+        w = Spin()
+        w.setRange(1, 40)
+        w.setValue(int(value))
+        w.valueChanged.connect(put)
+    return w
+
+
+class Looks(QWidget):
+    """The most useful preferences for whatever is selected, beside it in the
+    Measure tab, two to a row."""
+    ROWS = {
+        "area": [("Outline", "area", "color"), ("Thickness", "area", "thickness"),
+                 ("Shading", "area", "shade"), ("Opacity", "area", "shade_opacity"),
+                 ("Points", "area", "shape"), ("Size", "area", "size")],
+        "length": [("Line", "line", "color"), ("Thickness", "line", "thickness"),
+                   ("Points", "line", "points"), ("Size", "line", "size")],
+        "widths": [("Handles", "widths", "shape"), ("Size", "widths", "size"),
+                   ("Guessed", "widths", "guess"), ("Placed", "widths", "placed"),
+                   ("Thickness", "widths", "thickness"), ("Cross lines", "widths", "cross")],
+    }
+
+    def __init__(self, canvas):
+        super().__init__()
+        self.canvas, self.kinds, self.box = canvas, None, None
+        self.lay = QVBoxLayout(self)
+        self.lay.setContentsMargins(0, 8, 0, 0)
+
+    def show_for(self, kinds):
+        if kinds == self.kinds and self.canvas.style_changed_by in (None, self):
+            return
+        self.kinds = kinds
+        if self.canvas.style_changed_by is not self:
+            self.canvas.style_changed_by = None
+        if self.box:
+            self.lay.removeWidget(self.box)
+            self.box.deleteLater()
+        self.box = QWidget()
+        grid = QGridLayout(self.box)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.addWidget(label("How it looks", "heading"), 0, 0, 1, 4)
+        for c in (1, 3):
+            grid.setColumnStretch(c, 1)
+        n = 0
+        for kind in kinds:
+            for text, part, key in self.ROWS[kind]:
+                w = preference(self.canvas, self, part, key)
+                w.setMinimumWidth(60)
+                grid.addWidget(label(text, wrap=False), 1 + n // 2, n % 2 * 2)
+                grid.addWidget(w, 1 + n // 2, n % 2 * 2 + 1)
+                n += 1
+        self.lay.addWidget(self.box)
+
+
+class MeasurePanel(QWidget):
+    """The list of measurements, and the settings of the selected one."""
+
+    def __init__(self, canvas):
+        super().__init__()
+        self.canvas, self._busy = canvas, False
+        self.list = QListWidget()
+        self.list.setMaximumHeight(130)
+        self.name = QLineEdit()
+        self.name.setPlaceholderText("Name")
+        self.delete = QPushButton("Delete")
+        row = QWidget()
+        lay = QHBoxLayout(row)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(label("Name", wrap=False))
+        lay.addWidget(self.name, 1)
+        lay.addWidget(self.delete)
+        self.name_row = row
+
+        # ---- Length: the line types side by side
+        self.line_box = QWidget()
+        grid = QGridLayout(self.line_box)
+        grid.setContentsMargins(0, 8, 0, 0)
+        grid.setColumnStretch(0, 1)
+        grid.addWidget(label("Line (same points, three ways)", "heading"), 0, 0, 1, 3)
+        self.lines = {}
+        for r, (kind, text) in enumerate(lines.LINE_TYPES.items(), 1):
+            button, size, gap = QRadioButton(text), QLabel(), QLabel()
+            for w in (size, gap):
+                w.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            gap.setProperty("role", "note")
+            gap.setMinimumWidth(50)
+            grid.addWidget(button, r, 0)
+            grid.addWidget(size, r, 1)
+            grid.addWidget(gap, r, 2)
+            self.lines[kind] = (button, size, gap)
+            button.clicked.connect(lambda _=False, k=kind: self._line(k))
+
+        # ---- Widths
+        self.width_box = QWidget()
+        form = QGridLayout(self.width_box)
+        form.setContentsMargins(0, 8, 0, 0)
+        form.setColumnStretch(1, 1)
+        form.addWidget(label("Widths", "heading"), 0, 0, 1, 2)
+        self.group = Combo()
+        self.group.addItem("Adult or juvenile", "adult")
+        self.group.addItem("Calf", "calf")
+        self.segments = Spin()
+        self.segments.setRange(2, 100)
+        self.segments.setKeyboardTracking(False)
+        self.follow = QCheckBox("Others follow when I move a handle")
+        self.follow.setToolTip("Handles you have placed yourself are never moved.")
+        self.restart = QPushButton("Start widths again")
+        self.add = QPushButton("Add widths to this length")
+        self.count = label("", "note")
+        self.table = label("", "note")
+        self.table.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        form.addWidget(label("Whale", wrap=False), 1, 0)
+        form.addWidget(self.group, 1, 1)
+        form.addWidget(label("Segments", wrap=False), 2, 0)
+        form.addWidget(self.segments, 2, 1)
+        form.addWidget(self.follow, 3, 0, 1, 2)
+        form.addWidget(self.count, 4, 0, 1, 2)
+        form.addWidget(self.restart, 5, 0, 1, 2)
+        form.addWidget(self.add, 6, 0, 1, 2)
+        form.addWidget(self.table, 7, 0, 1, 2)
+
+        # ---- Blowhole fill
+        self.fill_box = QWidget()
+        form = QGridLayout(self.fill_box)
+        form.setContentsMargins(0, 8, 0, 0)
+        form.setColumnStretch(1, 1)
+        self.level = Slider(10, 90, 50)
+        self.level_text = QLabel("50%")
+        self.level_text.setMinimumWidth(34)
+        self.bridge = QCheckBox("Draw across dents (glare, drops)")
+        form.addWidget(label("Blowhole edge", "heading"), 0, 0, 1, 2)
+        form.addWidget(label("Tighter", "note", False), 1, 0)
+        form.addWidget(self.level, 1, 1)
+        form.addWidget(label("Wider", "note", False), 1, 2)
+        self.level_text.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        form.addWidget(self.level_text, 0, 2)
+        self.smooth = Slider(0, 10, 0)
+        form.addWidget(label("Jagged", "note", False), 3, 0)
+        form.addWidget(self.smooth, 3, 1)
+        form.addWidget(label("Smooth", "note", False), 3, 2)
+        form.addWidget(self.bridge, 4, 0, 1, 3)
+        form.addWidget(label("50% puts the edge halfway in brightness between the dark opening and the skin. "
+                             "Smoothing keeps the area the same.", "note"), 6, 0, 1, 3)
+
+        # ---- Show or hide parts, and how they look
+        self.show_box = QWidget()
+        form = QGridLayout(self.show_box)
+        form.setContentsMargins(0, 8, 0, 0)
+        form.addWidget(label("Show on the photo", "heading"), 0, 0, 1, 3)
+        self.shows = {}
+        for i, (part, text) in enumerate((("lines", "Outline"), ("points", "Points"), ("shading", "Shading"))):
+            w = QCheckBox(text)
+            w.setChecked(True)
+            w.toggled.connect(lambda on, p=part: self._busy or canvas.set_shown(p, on))
+            form.addWidget(w, 1, i)
+            self.shows[part] = w
+        self.hide_button = QPushButton("Hide (H)")
+        self.hide_button.setToolTip("Only the selected one. Shift+H hides everything.")
+        self.hide_button.setCheckable(True)
+        self.hide_button.clicked.connect(lambda on: canvas.set_hidden("one" if on else False))
+        form.addWidget(self.hide_button, 2, 0, 1, 3)
+        self.looks = Looks(canvas)
+
+        # ---- Against MorphoMetriX
+        self.compare_box = QWidget()
+        form = QVBoxLayout(self.compare_box)
+        form.setContentsMargins(0, 8, 0, 0)
+        self.compare_on = QCheckBox("Show the difference from MorphoMetriX")
+        self.compare_on.setChecked(preferences.get("compare", False))
+        self.compare_on.toggled.connect(lambda on: (preferences.put("compare", on), self.numbers()))
+        self.compare_text = label("", "note")
+        for w in (label("Old measurement found", "heading"), self.compare_on, self.compare_text):
+            form.addWidget(w)
+        self.old = {}                     # set by main_window.py when an image opens
+
+        self.empty = label("Pick a tool above the photo to start measuring.", "note")
+        box = column(label("Measurements", "heading"), self.list, self.name_row, self.empty, self.line_box,
+                     self.width_box, self.fill_box, self.show_box, self.looks, self.compare_box, margin=12)
+        box.layout().addStretch(1)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(scrolling(box))
+
+        self.list.currentRowChanged.connect(lambda i: i >= 0 and not self._busy and canvas.select(i))
+        self.name.editingFinished.connect(self._rename)
+        self.delete.clicked.connect(lambda: canvas.selected is not None and canvas.remove(canvas.selected))
+        self.group.activated.connect(self._group)
+        self.segments.valueChanged.connect(self._segments)
+        self.follow.toggled.connect(self._follow)
+        self.restart.clicked.connect(self._restart)
+        self.add.clicked.connect(self._restart)
+        self.level.valueChanged.connect(self._fill)
+        self.smooth.valueChanged.connect(self._fill)
+        for s in (self.level, self.smooth):
+            s.sliderPressed.connect(lambda: setattr(self, "_first", True))
+        self.bridge.toggled.connect(self._fill)
+        self._first = True
+        canvas.changed.connect(self.refresh)
+        canvas.picked.connect(self.refresh)
+        canvas.moving.connect(self.numbers)
+        canvas.shown.connect(self.refresh)
+        self.refresh()
+
+    # ---- Showing -----------------------------------------------------------------
+    def refresh(self):
+        self._busy = True
+        items, m = self.canvas.items, self.canvas.current()
+        if self.list.count() != len(items):
+            self.list.clear()
+            for _ in items:
+                self.list.addItem(QListWidgetItem())
+        self.list.setCurrentRow(-1 if m is None else self.canvas.selected)
+        if m is not None and self.name.text() != m["name"]:
+            self.name.setText(m["name"])
+        # Each tool has its own settings here. With Edit, they are those of the selected measurement.
+        tool = self.canvas.tool
+        if self.canvas.image is None or tool == "edit" and not m:
+            tool = None
+        elif tool == "edit":
+            tool = "fill" if m.get("fill") else "area" if m["kind"] == "area" else "body"
+        is_length = tool in ("length", "body")
+        has = bool(m) and bool(m.get("widths"))
+        self.name_row.setVisible(bool(m))
+        self.empty.setVisible(tool is None)
+        self.line_box.setVisible(is_length)
+        self.width_box.setVisible(tool == "body")
+        for w in (self.restart, self.count, self.table):
+            w.setVisible(has)
+        self.follow.setVisible(has or not m)
+        self.add.setVisible(bool(m) and not has)
+        self.fill_box.setVisible(tool == "fill")
+        self.show_box.setVisible(tool is not None)
+        self.looks.setVisible(tool is not None)
+        if tool:
+            plain = self.canvas.tool == "edit" and not has         # a length without widths
+            self.looks.show_for(["area"] if not is_length else
+                                ["length"] if tool == "length" or plain else ["length", "widths"])
+            self.shows["lines"].setText("Line" if is_length else "Outline")
+            self.shows["shading"].setVisible(not is_length)
+        for part, w in self.shows.items():
+            w.setChecked(self.canvas.show_[part])
+        name = "everything" if self.canvas.hidden == "all" or not m else m["name"] or "this one"
+        self.hide_button.setChecked(bool(self.canvas.hidden))
+        self.hide_button.setText(f"Show {name} again (H)" if self.canvas.hidden else f"Hide {name} (H)")
+        self.compare_box.setVisible(bool(m) and m["name"].strip().lower() in self.old)
+        o = self.canvas.options
+        self.follow.setChecked(o["follow"])
+        self.group.setCurrentIndex(self.group.findData(m["widths"]["group"] if has else o["group"]))
+        self.segments.setValue(m["widths"]["segments"] if has else o["segments"])
+        if is_length:
+            self.lines[m["line"] if m else o["line"]][0].setChecked(True)
+        if tool == "fill":
+            f = m["fill"] if m else o                  # nothing filled yet: the settings for the next one
+            self.level.setValue(int(f["level"]))
+            self.bridge.setChecked(f["bridge"])
+            self.smooth.setValue(int(f.get("smooth", 0)))
+            self.level_text.setText(f"{f['level']}%")
+        self._busy = False
+        self.numbers()
+
+    def numbers(self):
+        """The sizes, updated while you draw or drag."""
+        for i, m in enumerate(self.canvas.items):
+            if i < self.list.count():
+                unit = "px\u00b2" if m["kind"] == "area" else "px"
+                extra = " + widths" if m.get("widths") else ""
+                self.list.item(i).setText(f"{m['name'] or '(no name)'}:  {ms.value(m):,.1f} {unit}{extra}")
+        m = self.canvas.current()
+        if m:
+            self._compare(m)
+        if not m or m["kind"] != "length":
+            for _, size, gap in self.lines.values():
+                size.clear()
+                gap.clear()
+            return
+        sizes = lines.all_lengths(m["points"])
+        for kind, (_, size, gap) in self.lines.items():
+            size.setText(f"{sizes[kind]:,.1f} px")
+            diff = 100 * (sizes[kind] / sizes[m["line"]] - 1) if sizes[m["line"]] else 0
+            gap.setText("" if kind == m["line"] else "same" if abs(diff) < 0.005 else f"{diff:+.2f}%")
+        if m["widths"]:
+            states = sum(m["widths"]["state"], [])
+            n, placed, hidden = len(states), states.count("placed"), states.count("hidden")
+            self.count.setText(f"{placed} of {n} handles placed by you, {n - placed - hidden} guessed"
+                               + (f", {hidden} hidden (estimated)" if hidden else ""))
+            rows = [f"{100 * f:.0f}%:&nbsp;{w:.1f}" for f, w in zip(ms.fractions(m), ms.widths(m))]
+            cells = [rows[i:i + 3] for i in range(0, len(rows), 3)]
+            self.table.setText("<table cellspacing=3>" + "".join(
+                "<tr>" + "".join(f"<td width=86>{c}</td>" for c in r) + "</tr>" for r in cells) + "</table>")
+
+    def _compare(self, m):
+        result = compare.compare(m, self.old) if self.compare_on.isChecked() else None
+        self.compare_text.setVisible(result is not None)
+        if result is None:
+            return
+        unit = "px\u00b2" if m["kind"] == "area" else "px"
+        px, percent = compare.apart(result["old"], result["new"])
+        text = (f"<b>{m['name']}</b>: {result['old']:,.1f} before, {result['new']:,.1f} {unit} now. "
+                f"Difference: {px:.1f} {unit} (<b>{percent:.2f}%</b>)")
+        widths = compare.widths_apart(result)
+        if widths:
+            text += (f"<br><b>Widths</b>, average difference: {widths[0]:.1f} px (<b>{widths[1]:.2f}%</b>), "
+                     "without the fluke")
+        self.compare_text.setText(text)
+
+    # ---- Changing ------------------------------------------------------------------
+    def _rename(self):
+        m = self.canvas.current()
+        if m and not self._busy and self.name.text().strip() != m["name"]:
+            name = self.name.text().strip()
+            self.canvas.edit(lambda m: m.update(name=name))
+
+    def _line(self, kind):
+        self.canvas.options["line"] = kind
+        preferences.put("line", kind)
+        self.canvas.edit(lambda m: m.update(line=kind))
+
+    def _group(self):
+        group = self.group.currentData()
+        self.canvas.options["group"] = group
+        m = self.canvas.current()
+        if m and m.get("widths") and m["widths"]["group"] != group:
+            def change(m):
+                m["widths"]["group"] = group
+                ms.reguess(m, self.canvas.shape)
+            self.canvas.edit(change)
+
+    def _segments(self, n):
+        if self._busy:
+            return
+        self.canvas.options["segments"] = n
+        preferences.put("segments", n)
+        m = self.canvas.current()
+        if m and m.get("widths") and m["widths"]["segments"] != n:
+            self._restart()
+
+    def _follow(self, on):
+        if not self._busy:
+            self.canvas.options["follow"] = on
+            preferences.put("follow", on)
+
+    def _restart(self):
+        self.canvas.edit(lambda m: ms.add_widths(m, self.canvas.shape, self.segments.value(),
+                                                 self.group.currentData()))
+
+    def _fill(self):
+        if self._busy:
+            return
+        level, bridge, smooth = self.level.value(), self.bridge.isChecked(), self.smooth.value()
+        self.canvas.options.update(level=level, bridge=bridge, smooth=smooth)
+        sliding = self.level.isSliderDown() or self.smooth.isSliderDown()
+        remember = self._first or not sliding                       # one undo step per slide
+        self._first = not sliding
+        if not self.canvas.refill(level, bridge, smooth, remember):
+            self.refresh()
+
+
+def swatch(color, w, h, chosen=False):
+    """A small picture of a color, ringed in teal if it is the one in use."""
+    pix = QPixmap(w * 2, h * 2)                       # drawn at double size: sharp on any screen
+    pix.setDevicePixelRatio(2)
+    pix.fill(Qt.transparent)
+    p = QPainter(pix)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setPen(QPen(QColor(theme.TEAL if chosen else "#7C9490"), 3 if chosen else 1))
+    p.setBrush(QColor(color))
+    p.drawRoundedRect(QRectF(1.5, 1.5, w - 3, h - 3), 3, 3)
+    p.end()
+    return QIcon(pix)
+
+
+class ColorButton(QPushButton):
+    chosen = Signal(str)
+
+    def __init__(self, color):
+        super().__init__()
+        self.setIconSize(QSize(44, 16))
+        self.show_color(color)
+        self.clicked.connect(self._choose)
+
+    def show_color(self, color):
+        self.color = color
+        self.setIcon(swatch(color, 44, 16))
+
+    def _choose(self):
+        """The theme colors first, then any other color."""
+        menu, row = QMenu(self), QWidget()
+        lay = QHBoxLayout(row)
+        lay.setContentsMargins(10, 4, 10, 8)
+        for name, color in theme.THEME_COLORS:
+            b = QToolButton()
+            b.setIcon(swatch(color, 30, 30, color == self.color.upper()))
+            b.setIconSize(QSize(30, 30))
+            b.setToolTip(f"{name}  {color}")
+            b.setAutoRaise(True)
+            b.clicked.connect(lambda _=False, c=color: (menu.close(), self._set(c)))
+            lay.addWidget(b)
+        for w in (column(label("Theme colors", "heading", False), margin=8), row):
+            action = QWidgetAction(menu)
+            action.setDefaultWidget(w)
+            menu.addAction(action)
+        menu.addSeparator()
+        menu.addAction("More colors...", self._more)
+        menu.exec(self.mapToGlobal(self.rect().bottomLeft()))
+
+    def _more(self):
+        for i, (_, color) in enumerate(theme.THEME_COLORS):      # also ready in the full window
+            QColorDialog.setCustomColor(i, QColor(color))
+        new = QColorDialog.getColor(QColor(self.color), self, "Choose a color")
+        if new.isValid():
+            self._set(new.name())
+
+    def _set(self, color):
+        self.show_color(color.upper())
+        self.chosen.emit(self.color)
+
+
+class PreferencesPanel(QWidget):
+    """Colors, shapes and sizes. Every change shows straight away and is
+    remembered on this computer."""
+
+    ROWS = [
+        ("Length line", "line", [("Color", "color"), ("Thickness", "thickness"), ("Opacity", "opacity"),
+                                 ("Point shape", "shape"), ("Center mark", "center"), ("Point size", "size"),
+                                 ("Point color", "points")]),
+        ("Width handles", "widths", [("Shape", "shape"), ("Center mark", "center"), ("Size", "size"), ("Thickness", "thickness"),
+                                     ("Opacity", "opacity"), ("Guessed", "guess"), ("Placed by you", "placed"),
+                                     ("Hidden", "hidden"), ("Show cross lines", "cross"),
+                                     ("Cross line color", "cross_color"), ("Cross line opacity", "cross_opacity"),
+                                     ("Show body outline", "contour")]),
+        ("Areas", "area", [("Outline color", "color"), ("Thickness", "thickness"), ("Opacity", "opacity"),
+                           ("Shading color", "shade"), ("Shading opacity", "shade_opacity"),
+                           ("Point shape", "shape"), ("Point size", "size")]),
+        ("Everything", "all", [("Dark edge around lines", "outline"), ("Show names", "labels"),
+                               ("Name size", "label_size")]),
+    ]
+
+    def __init__(self, canvas):
+        super().__init__()
+        self.canvas = canvas
+        self.lay = QVBoxLayout(self)
+        self.lay.setContentsMargins(0, 0, 0, 0)
+        self.area = None
+        self.build()
+
+    def build(self):
+        box = QWidget()
+        outer = QVBoxLayout(box)
+        outer.setContentsMargins(12, 12, 12, 12)
+        for title, part, rows in self.ROWS:
+            outer.addWidget(label(title, "heading"))
+            form = QFormLayout()
+            form.setContentsMargins(0, 0, 0, 10)
+            for text, key in rows:
+                form.addRow(text, preference(self.canvas, self, part, key))
+            outer.addLayout(form)
+        reset = QPushButton("Back to the original look")
+        reset.clicked.connect(self._reset)
+        outer.addWidget(reset)
+        outer.addStretch(1)
+        if self.area:
+            self.lay.removeWidget(self.area)
+            self.area.deleteLater()
+        self.area = scrolling(box)
+        self.lay.addWidget(self.area)
+
+    def showEvent(self, event):
+        """Catches up with changes made in the Measure tab."""
+        if self.canvas.style_changed_by not in (None, self):
+            self.canvas.style_changed_by = None
+            self.build()
+        super().showEvent(event)
+
+    def _reset(self):
+        preferences.put("style", {})
+        self.canvas.style_ = preferences.style()
+        self.canvas.style_changed_by = self
+        self.build()
+        self.canvas.update()
+
+
+class ImageBar(QFrame):
+    """The bar under the photo: the details MorphoMetriX writes at the top of
+    its .csv, and where the camera settings came from."""
+    changed = Signal()
+
+    def __init__(self):
+        super().__init__(objectName="imagebar")
+        self.camera = None
+        self.id, self.notes = QLineEdit(), QLineEdit()
+        self.notes.setPlaceholderText("Optional")
+        self.focal, self.altitude, self.pixel = DoubleSpin(), DoubleSpin(), DoubleSpin()
+        for w, top, decimals in ((self.focal, 2000, 4), (self.altitude, 5000, 3), (self.pixel, 10, 6)):
+            w.setRange(0, top)
+            w.setDecimals(decimals)
+            w.setKeyboardTracking(False)
+            w.setButtonSymbols(QDoubleSpinBox.NoButtons)
+        self.focal.setMinimum(0.1)
+        self.altitude.setToolTip("Leave this at 0 to convert pixels to meters later")
+        fields = QHBoxLayout()
+        fields.setSpacing(12)
+        for name, w, width in (("Focal length (mm)", self.focal, 82), ("Pixel size (mm)", self.pixel, 88),
+                               ("Altitude (m)", self.altitude, 72), ("Image ID", self.id, 66), ("Notes", self.notes, 0)):
+            part = QVBoxLayout()
+            part.setSpacing(2)
+            part.addWidget(label(name, "field", wrap=False))
+            part.addWidget(w)
+            if width:
+                w.setFixedWidth(width)
+            fields.addLayout(part, 0 if width else 1)
+        self.source, self.size = label("", "good"), label("", "note", wrap=False)
+        self.use = QPushButton("")
+        self.use.clicked.connect(self._use)
+        below = QHBoxLayout()
+        below.setSpacing(10)
+        below.addWidget(self.source, 1)
+        below.addWidget(self.use)
+        below.addWidget(self.size)
+        self.warning = label("", "warning")                 # only for photos of an unusual size
+        self.warning.hide()
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(12, 8, 12, 9)
+        lay.setSpacing(7)
+        lay.addLayout(fields)
+        lay.addLayout(below)
+        lay.addWidget(self.warning)
+        self.set(preferences.DETAILS)
+        for s in (self.id.textEdited, self.focal.valueChanged, self.altitude.valueChanged,
+                  self.pixel.valueChanged, self.notes.textEdited):
+            s.connect(self._edited)
+
+    def _edited(self):
+        self._show_source()
+        self.changed.emit()
+
+    def set(self, d):
+        for w in (self.id, self.focal, self.altitude, self.pixel, self.notes):
+            w.blockSignals(True)
+        self.id.setText(str(d["id"]))
+        self.focal.setValue(float(d["focal"]))
+        self.altitude.setValue(float(d["altitude"]))
+        self.pixel.setValue(float(d["pixel"]))
+        self.notes.setText(" ".join(d["notes"].splitlines()))
+        for w in (self.id, self.focal, self.altitude, self.pixel, self.notes):
+            w.blockSignals(False)
+        self._show_source()
+
+    def get(self):
+        return {"id": self.id.text(), "focal": self.focal.value(), "altitude": self.altitude.value(),
+                "pixel": round(self.pixel.value(), 6), "notes": self.notes.text()}
+
+    def show_size(self, w, h):
+        self.size.setText(f"{w} \u00d7 {h} pixels")
+        usual = (w, h) == (3840, 2160)
+        self.warning.setVisible(not usual)
+        same_shape = abs(w / h - 16 / 9) < 0.01
+        self.warning.setText(
+            f"This is not the usual 3840 \u00d7 2160. It looks {'enlarged' if w > 3840 else 'shrunk'} (about "
+            f"{w / 3840:.2f} times), so multiply the pixel size by {3840 / w:.4f} when converting to meters."
+            if same_shape else "This is not the usual 3840 \u00d7 2160, and it has a different shape, so it was probably "
+            "cropped. That is fine, as long as it was not also enlarged or shrunk.")
+
+    # ---- Where the focal length and pixel size came from ---------------------------
+    def show_camera(self, camera):
+        self.camera = camera
+        self._show_source()
+
+    def _expected(self):
+        c = self.camera or preferences.ASTRO
+        return c["focal"], c["pixel"]
+
+    def settings_from(self):
+        """Saved in the points file, so it can be checked later."""
+        if (self.focal.value(), round(self.pixel.value(), 6)) != self._expected():
+            return "typed in"
+        return self.camera["source"] if self.camera else "Astro defaults (not looked up)"
+
+    def _show_source(self):
+        focal, pixel = self._expected()
+        differs = self.settings_from() == "typed in"
+        if differs:
+            who = f"{self.camera['source']} says" if self.camera else "The usual Astro settings are"
+            text = f"Check these: {who} {focal:g} mm and {pixel:g} mm."
+        elif self.camera:
+            text = f"<b>{self.camera['camera']}</b>, from {self.camera['source']}"
+        else:
+            text = "<b>Usual Astro settings</b> (APS-C on). Nothing was found for this photo, so check it was the Astro."
+        self.source.setText(text)
+        role = "good" if self.camera and not differs else "warning"
+        if self.source.property("role") != role:
+            self.source.setProperty("role", role)
+            self.source.style().unpolish(self.source)
+            self.source.style().polish(self.source)
+        self.use.setVisible(differs)
+        self.use.setText(f"Use {focal:g} and {pixel:g}")
+
+    def _use(self):
+        focal, pixel = self._expected()
+        self.focal.setValue(focal)
+        self.pixel.setValue(pixel)
