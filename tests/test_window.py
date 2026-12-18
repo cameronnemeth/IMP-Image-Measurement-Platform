@@ -578,16 +578,17 @@ def test_camera_settings_are_always_in_view(win):
     assert win.tabs.count() == 3 and bar.isVisible()
     assert (bar.focal.value(), bar.pixel.value()) == (24, 0.00575)
     assert bar.source.property("role") == "warning" and "Astro" in bar.source.text() and bar.use.isHidden()
+    assert bar.drones.text() == "Astro (APS-C on)"
     measure(win)
     bar.focal.setValue(25)
-    assert "Check these" in bar.source.text() and not bar.use.isHidden()
+    assert "Typed in" in bar.source.text() and bar.drones.text() == "Other"
     assert win.save()
     win.step(1)
     assert bar.focal.value() == 24                                 # not carried over to the next photo
     win.step(-1)
     assert bar.focal.value() == 25 and not win.unsaved()
-    bar.use.click()
-    assert bar.focal.value() == 24 and win.unsaved()
+    bar._choose(24, 0.00575)
+    assert bar.focal.value() == 24 and win.unsaved() and "chosen by you" in bar.source.text()
     win._ask_replace = lambda found: "replace"
     with open(os.path.join(os.path.dirname(win.image_path), "day_photogrammetry_sheet.csv"), "w") as f:
         f.write("filename,pixel_dimension,native_focal_length_mm,camera,format_setting,role,which_whale_measure\n"
@@ -648,3 +649,93 @@ def test_old_yellow_is_replaced(win):
     new = preferences.style()
     assert new["widths"]["placed"] == theme.RED and new["widths"]["hidden"] == theme.TEAL
     assert new["widths"]["size"] == 11 and new["line"]["points"] == "#003C33"          # your own choices stay
+
+
+def test_whale_is_not_carried_over(win):
+    calf = win.measure.group.findData("calf")
+    win.go_to([p for p in win._paths(False) if "Calf" in p][0])
+    assert win.canvas.options["group"] == "calf" and win.measure.group.currentIndex() == calf
+    win.go_to([p for p in win._paths(False) if "Calf" not in p][0])
+    assert win.canvas.options["group"] == "adult" and win.measure.group.currentIndex() != calf
+
+
+def test_new_species(win):
+    from whale_morphology.core import species
+    from whale_morphology.species_dialog import SpeciesDialog
+    measure(win)
+    assert win.save()                                              # a humpback
+    box = SpeciesDialog(win)
+    assert not box.ok.isEnabled()                                  # needs a name
+    box.name.setText("Spinner dolphin")
+    box.landmarks.setText("beak tip, dorsal fin, fluke notch")
+    box.groups.setText("")
+    assert box.ok.isEnabled()
+    species.save(box.profile())
+    win.step(1)
+    win.set_species("spinner_dolphin")
+    assert not win.unsaved()                                       # nothing measured in this photo yet
+    assert win.species.text() == "Spinner dolphin"
+    win.choose_tool("body")
+    assert win.hint.text().startswith("Click the beak tip, dorsal fin, and double-click the fluke notch.")
+    measure(win)
+    assert win.measure.group.isHidden() and win.canvas.current()["widths"]["group"] == "all"
+    assert win.save()
+    with open(win.base + files.ENDING) as f:
+        assert json.load(f)["species"] == {"id": "spinner_dolphin", "name": "Spinner dolphin"}
+    win.step(-1)                                                   # its file says humpback
+    assert species.now["id"] == "humpback" and win.details.focal.value() == 24 and not win.unsaved()
+    assert not win.measure.group.isHidden() and "switched" in win.hint.text()
+    win.set_species("spinner_dolphin")                             # measured as the wrong species: can be changed
+    assert win.unsaved() and win.canvas.current()["widths"]["group"] == "all"
+    os.remove(os.path.join(species.folder, "spinner_dolphin.json"))
+    win.set_species("humpback")
+    win.saved = win._state()
+    win.step(1)
+    assert species.now["id"] == "humpback" and "not set up on this computer" in win.hint.text()
+    assert len(win.canvas.items) == 1
+
+
+def test_changing_a_species_keeps_its_groups(win):
+    from whale_morphology.core import species
+    from whale_morphology.species_dialog import SpeciesDialog
+    d = species.blank("Minke whale")
+    box = SpeciesDialog(win, d)
+    box.groups.setText("Calf, Adult")
+    new = box.profile()
+    assert new["id"] == "minke_whale" and [g["id"] for g in new["groups"]] == ["calf", "adult"]
+    assert new["groups"][0]["shape"] == "calf" and len(new["quality"]) == 6
+
+
+def test_drone_menu(win):
+    from whale_morphology import preferences
+    bar = win.details
+    menu = lambda: (bar._drone_menu(), [a.text() for a in bar.drones.menu().actions() if a.text()])[1]
+
+    def click_item(start):
+        bar._drone_menu()
+        next(a for a in bar.drones.menu().actions() if a.text().startswith(start)).trigger()
+    assert "assumed" in bar.source.text()
+    click_item("Astro (APS-C on)")                                 # right as it was: confirmed
+    assert "chosen by you" in bar.source.text() and bar.source.property("role") == "good"
+    click_item("Mavic")
+    assert (bar.focal.value(), bar.pixel.value()) == (19.35, 0.0023) and bar.drones.text().startswith("Mavic")
+    measure(win)
+    assert win.save()
+    with open(win.base + files.ENDING) as f:
+        assert json.load(f)["camera_settings_from"] == "chosen: Mavic (3x camera)"
+    win.step(1)
+    assert bar.drones.text() == "Astro (APS-C on)" and "assumed" in bar.source.text()      # not carried over
+    win.step(-1)
+    assert "chosen by you" in bar.source.text() and not win.unsaved()
+    bar.focal.setValue(8.8)
+    bar.pixel.setValue(0.0024)
+    assert bar.drones.text() == "Other" and any(t.startswith("Save these") for t in menu())
+    bar.add_drone("Phantom 4")
+    assert bar.drones.text() == "Phantom 4"
+    click_item("Make Phantom 4 the usual")
+    assert preferences.details()["focal"] == 8.8
+    win.saved = win._state()
+    win.step(1)
+    assert bar.drones.text() == "Phantom 4" and "assumed" in bar.source.text()
+    click_item("Remove Phantom 4")
+    assert [d[0] for d in preferences.drones()] == [d[0] for d in preferences.DRONES]

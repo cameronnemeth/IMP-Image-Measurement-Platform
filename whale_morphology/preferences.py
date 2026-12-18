@@ -15,6 +15,7 @@ import os
 from PySide6.QtCore import QSettings
 
 from . import APP_NAME
+from .core import species
 
 # How things are drawn on the image. Change any of it in the Preferences tab.
 # White handles are guesses and red ones you placed. Teal (dashed) is for
@@ -29,18 +30,42 @@ STYLE = {
              "shade": "#D01317", "shade_opacity": 25},
     "all": {"outline": True, "labels": True, "label_size": 13},
 }
-# Used when an image's own camera settings can't be found: the Astro, the most
-# common drone, with APS-C on (with it off, the pixel size is 0.00878)
-ASTRO = {"focal": 24.0, "pixel": 0.00575}
-DETAILS = {"id": "0000", **ASTRO, "altitude": 0.0, "notes": ""}
 
 
 def _store():
     return QSettings(QSettings.IniFormat, QSettings.UserScope, APP_NAME, APP_NAME)
 
 
+# Drone setups to choose from under the photo: name, focal length (mm), pixel
+# size (mm). These come with the app; your own are added in the app.
+DRONES = [["Astro (APS-C on)", 24.0, 0.00575], ["Astro (APS-C off)", 24.0, 0.00878], ["Mavic (3x camera)", 19.35, 0.0023]]
+
+
+def drones():
+    saved = [d for d in get("drones", []) if isinstance(d, list) and len(d) == 3]
+    return saved or copy.deepcopy(DRONES)
+
+
+def usual_drone():
+    """The one used when a photo's own settings can't be found."""
+    every = drones()
+    return next((d for d in every if d[0] == get("usual_drone", "")), every[0])
+
+
+def details():
+    """What the bar under a photo starts with."""
+    _, focal, pixel = usual_drone()
+    return {"id": "0000", "focal": focal, "pixel": pixel, "altitude": 0.0, "notes": ""}
+
+
 def learned_file():
-    return os.path.join(os.path.dirname(_store().fileName()), "learned_shapes.json")
+    """The body shapes learned on this computer, one file per species."""
+    name = "learned_shapes" + ("" if species.now["id"] == species.HUMPBACK else "_" + species.now["id"])
+    return os.path.join(os.path.dirname(_store().fileName()), name + ".json")
+
+
+def species_folder():
+    return os.path.join(os.path.dirname(_store().fileName()), "species")
 
 
 def get(name, default=None):

@@ -25,11 +25,13 @@ import os
 
 import numpy as np
 
+from . import species
+
 MIN_PLACED = 6
 OFF_CENTER = 0.004       # how far the line is typically off center (share of length)
 CLICK_NOISE = 0.0008     # how exact a placed handle is (share of length)
-FLUKE = 0.92             # past here a width crosses the fluke, which says nothing about the
-                         # body: these handles never affect the others, or follow them
+# Widths past species.tail() cross the fluke, which says nothing about the
+# body: these handles never affect the others, or follow them.
 
 _here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 with open(os.path.join(_here, "resources", "average_shape.json"), encoding="utf-8") as f:
@@ -41,6 +43,10 @@ class ShapeModel:
     """The average whale, plus the whales learned on this computer."""
 
     def __init__(self, learned_file=None):
+        self.open(learned_file)
+
+    def open(self, learned_file):
+        """The shapes of the species in use, plus those learned for it."""
         self.file = learned_file
         self.learned = {}
         if learned_file and os.path.isfile(learned_file):
@@ -53,9 +59,10 @@ class ShapeModel:
 
     def _work_out(self):
         self.stats = {}
-        for group in ("calf", "adult"):
-            n, mean = _REF[group]["n"], np.array(_REF[group]["mean"])
-            cov = np.array(_REF[group]["cov"])
+        for g in species.now["groups"]:
+            group, start = g["id"], _REF.get(g.get("shape"), _REF["adult"])
+            n = min(start["n"], species.now.get("shape_counts_as") or start["n"])
+            mean, cov = np.array(start["mean"]), np.array(start["cov"])
             new = np.array([w["ratios"] for w in self.learned.values() if w["group"] == group])
             if len(new):                     # combine the two sets of whales
                 m, total = len(new), n + len(new)
@@ -95,7 +102,7 @@ class ShapeModel:
         total length: an array of shape (2, number of widths).
         known: same shape, with nan for handles you have not placed."""
         x = np.asarray(fractions, float)
-        mean, cov = self.stats[group]
+        mean, cov = self.stats.get(group) or self.stats[species.group_ids()[0]]
         # Widths at other percentages are read between the 5% steps (0 at the tips)
         ends = np.r_[0, GRID, 1]
         to = np.array([np.interp(x, ends, np.r_[0, row, 0]) for row in np.eye(len(GRID))]).T
@@ -106,7 +113,7 @@ class ShapeModel:
             return mu.reshape(2, -1)
         known = np.asarray(known, float).ravel()
         average = mu.copy()
-        fluke = np.r_[x, x] > FLUKE
+        fluke = np.r_[x, x] > species.tail()
         have = ~np.isnan(known) & ~fluke
         if have.any():
             sigma = np.block([[spread + shift, spread - shift], [spread - shift, spread + shift]])

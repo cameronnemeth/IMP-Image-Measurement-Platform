@@ -6,12 +6,12 @@ import copy
 import csv
 import json
 import os
-import re
 import sys
 import time
 
-from PySide6.QtCore import QSize, Qt, QTimer
-from PySide6.QtGui import QActionGroup, QColor, QIcon, QImageReader, QKeySequence, QPainter, QPen, QPixmap, QShortcut
+from PySide6.QtCore import QSize, Qt, QTimer, QUrl
+from PySide6.QtGui import (
+    QActionGroup, QColor, QDesktopServices, QIcon, QImageReader, QKeySequence, QPainter, QPen, QPixmap, QShortcut)
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QListWidget,
     QListWidgetItem, QMainWindow, QMenu, QMessageBox, QProgressBar, QPushButton, QSplitter, QTableWidget,
@@ -19,10 +19,11 @@ from PySide6.QtWidgets import (
 
 from . import APP_NAME, __version__, open_files, preferences, theme
 from .canvas import HINTS, Canvas
-from .core import compare, files, flight, quality, shape
+from .core import compare, files, flight, quality, shape, species
 from .core import measurements as ms
-from .panels import ImageBar, MeasurePanel, PreferencesPanel
+from .panels import ImageBar, MeasurePanel, PreferencesPanel, menu_button
 from .quality_panel import QualityPanel
+from .species_dialog import SpeciesDialog
 
 TOOLS = [("edit", "Edit", "V"), ("length", "Length", "L"), ("body", "Body condition", "B"),
          ("area", "Area", "A"), ("fill", "Fill blowhole", "F")]
@@ -33,7 +34,7 @@ HELP = """
 <ol>
 <li>Press <b>B</b>. Click the tip of the rostrum, the blowhole and the dorsal fin, then <b>double-click</b>
 the fluke notch. If the body is bent, add as many points as you need along the middle.</li>
-<li>Choose <b>Calf</b> or <b>Adult or juvenile</b> on the right. (Images with "calf" in the name are set for you.)</li>
+<li>Choose <b>Calf</b> or <b>Adult or juvenile</b> on the right. (Set for you when the day's sheet or the file name says.)</li>
 <li>The width handles start at the average body shape. Fix the ones that are furthest off first: the others
 follow. Handles you have placed turn red and are never moved for you. The two on the fluke (95%) affect nothing
 else.</li>
@@ -76,6 +77,14 @@ picture always shows everything)</td></tr>
 <p><b>Smooth</b> passes through every point you click. <b>Bezier</b> only passes near the middle ones,
 so it comes out a little short on a bent whale. It is the curve MorphoMetriX uses, so pick it to match older measurements. The panel shows all
 three lengths, and the saved points file records all three.</p>
+<h2>Drones</h2>
+<p>Under the photo, the <b>Drone</b> menu fills in the focal length and pixel size. When the day's sheet is found, it is set for
+you. To add yours, type its settings, then choose <b>Save these settings as a new drone</b>. The <i>usual</i> one is used for
+photos where nothing is found.</p>
+<h2>Other species</h2>
+<p>The menu at the top left → <b>New species</b> copies the humpback settings, and you change what is different. Its widths start
+from the humpback shape, then quickly learn from the animals you measure. Each saved file remembers its species. To share one,
+send its file from <b>Open the species folder</b>.</p>
 <h2>Reopening</h2>
 <p>Saving makes a small file ending in <b>.whale_morphology</b> next to the photo. Double-click it to come straight back
 to that photo with every point where you left it, even when the app is closed. Keep it in the same folder as the photo.</p>
@@ -118,6 +127,9 @@ class MainWindow(QMainWindow):
         self.setWindowIcon(theme.app_icon())
         self.setAcceptDrops(True)
         self.image_path, self.base, self.saved, self.names = None, None, None, {}
+        species.folder = preferences.species_folder()
+        if not species.use(preferences.get("species", species.HUMPBACK)):
+            species.use(species.HUMPBACK)
         self.shape = shape.ShapeModel(preferences.learned_file())
         self.canvas = Canvas(self.shape, preferences.style())
         self.canvas.options.update(line=preferences.get("line", "smooth"), segments=preferences.get("segments", 20),
@@ -126,6 +138,7 @@ class MainWindow(QMainWindow):
         self.measure, self.looks_panel = MeasurePanel(self.canvas), PreferencesPanel(self.canvas)
         self.details, self.quality = ImageBar(), QualityPanel()
         self._build()
+        self._show_species()
         self._shortcuts()
         self.canvas.changed.connect(self._changed)
         self.canvas.moving.connect(self._title)
@@ -236,7 +249,11 @@ class MainWindow(QMainWindow):
         left = QWidget()
         lay = QVBoxLayout(left)
         lay.setContentsMargins(10, 10, 6, 10)
-        for w in (self.progress, self.bar, self.only):
+        self.species = menu_button()
+        self.species.menu().aboutToShow.connect(lambda: self._species_menu(self.species.menu()))
+        heading = QLabel("Species")
+        heading.setProperty("role", "heading")
+        for w in (heading, self.species, self.progress, self.bar, self.only):
             lay.addWidget(w)
         lay.addWidget(self.list, 1)
 
@@ -310,6 +327,74 @@ class MainWindow(QMainWindow):
         if self.tabs.currentWidget() is self.quality and self.image_path:
             self.quality.score_next(n)
 
+    # ---- Species ------------------------------------------------------------------------
+    def _species_menu(self, menu):
+        menu.clear()
+        for key, d in species.every().items():
+            a = menu.addAction(d["name"], lambda k=key: self.set_species(k))
+            a.setCheckable(True)
+            a.setChecked(key == species.now["id"])
+        menu.addSeparator()
+        menu.addAction("New species...", lambda: self.edit_species(True))
+        a = menu.addAction(f"Edit {species.now['name']}...", lambda: self.edit_species(False))
+        a.setEnabled(species.now["id"] != species.HUMPBACK)
+        menu.addAction("Open the species folder", self.open_species_folder)
+
+    def open_species_folder(self):
+        os.makedirs(species.folder, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(species.folder))
+
+    def edit_species(self, new):
+        box = SpeciesDialog(self, None if new else species.now)
+        if box.exec():
+            d = box.profile()
+            try:
+                species.save(d)
+            except (OSError, ValueError) as error:
+                QMessageBox.warning(self, "Not saved", str(error))
+                return
+            self.set_species(d["id"])
+
+    def set_species(self, key):
+        """Switches the whole app to a species, and the photo that is open."""
+        untouched = not self.canvas.items and not self.unsaved()
+        if not species.use(key):
+            return
+        preferences.put("species", key)
+        self._show_species()
+        self.canvas.options["group"] = self._group_of(self.image_path or "", self.details.camera)
+        self._fit_groups(self.canvas.items)
+        for m in self.canvas.items:
+            if m.get("widths"):
+                ms.reguess(m, self.shape)
+        if untouched:                                         # nothing measured yet: nothing to save
+            self.saved = self._state()
+        self.measure.refresh()
+        self.canvas.update()
+        self._changed()
+        self._hint("")
+
+    def _show_species(self):
+        """Everything on screen that depends on the species."""
+        self.shape.open(preferences.learned_file())
+        self.measure.show_groups()
+        self.quality.build()
+        self.species.setText(species.now["name"])
+
+    @staticmethod
+    def _fit_groups(items):
+        """Measurements in a group this species doesn't have go in its usual one."""
+        for m in items:
+            if m.get("widths") and m["widths"]["group"] not in species.group_ids():
+                m["widths"]["group"] = species.group_ids()[0]
+
+    @staticmethod
+    def _group_of(path, camera):
+        """From the file name, else the day's sheet, else the usual group. Never
+        carried over from the photo before."""
+        return (species.group_for(os.path.basename(path)) or species.group_for((camera or {}).get("role") or "")
+                or species.group_ids()[0])
+
     def set_theme(self, mode):
         preferences.put("theme", mode)
         theme.apply(QApplication.instance(), mode)
@@ -330,7 +415,8 @@ class MainWindow(QMainWindow):
         self._hint("")
 
     def _hint(self, text):
-        self.hint.setText(text or HINTS[self.canvas.tool])
+        self.hint.setText(text or (species.how_to_click() + " " if self.canvas.tool == "body" else "") +
+                          HINTS[self.canvas.tool])
 
     def _next_name(self, tool):
         """The first usual name not used yet in this image."""
@@ -458,20 +544,34 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Can't open this image", f"{os.path.basename(path)}\n\n{reader.errorString()}")
             self._select_row()
             return
-        items, details, note, scores = [], dict(preferences.DETAILS), "", {}
-        camera = flight.find(path)
+        points = points or files.find_points(path)
+        items, note, scores, data = [], "", {}, None
+        try:
+            data = files.read_points(points) if points else None
+            kind = data.get("species", {"id": species.HUMPBACK}) if data else species.now
+            if kind["id"] != species.now["id"]:
+                if species.use(kind["id"]):
+                    preferences.put("species", kind["id"])
+                    self._show_species()
+                    note = f"This photo was measured as {species.now['name']}, so the app switched to that."
+                else:
+                    note = (f"This was measured as {kind.get('name', kind['id'])}, which is not set up on this computer. "
+                            f"It is shown as {species.now['name']}.")
+        except Exception:
+            pass                                       # damaged: reported below
+        details, camera = preferences.details(), flight.find(path)
         if camera:
             details.update(focal=camera["focal"], pixel=camera["pixel"])
         try:
-            points = points or files.find_points(path)
             if points:
-                data = files.read_points(points)
+                data = data or files.read_points(points)
                 items = data["measurements"]
                 for m in items:                        # fails here, not later, if a file is damaged
                     m.pop("results", None)             # worked out again when saving
                     ms.value(m)
                     if m.get("widths"):
                         ms.handles(m)
+                self._fit_groups(items)
                 details.update(data.get("details", {}))
                 scores = data.get("quality", {})
                 size = data.get("image_size")
@@ -492,17 +592,11 @@ class MainWindow(QMainWindow):
         except OSError:
             self.measure.old = {}
         self.canvas.hidden = False
-        lower = os.path.basename(path).lower()
-        if "calf" in lower:
-            self.canvas.options["group"] = "calf"
-        elif re.search("mother|escort|adult|juvenile|nuclear|primary|secondary|singer", lower):
-            self.canvas.options["group"] = "adult"
-        elif camera and camera.get("role"):
-            self.canvas.options["group"] = "calf" if camera["role"] == "calf" else "adult"
+        self.canvas.options["group"] = self._group_of(path, camera)
         self.details.set(details)
         self.quality.set(scores)
         self.details.show_size(image.width(), image.height())
-        self.details.show_camera(camera)
+        self.details.show_camera(camera, str((data or {}).get("camera_settings_from", "")))
         self.whale.setText(self._which_whale(camera))
         self.whale.setVisible(bool(self.whale.text()))
         self.canvas.show_image(image, items)
@@ -550,7 +644,8 @@ class MainWindow(QMainWindow):
 
     # ---- Saving --------------------------------------------------------------------------------
     def _state(self):
-        return copy.deepcopy((self.canvas.items, self.details.get(), self.quality.scores))
+        return copy.deepcopy((self.canvas.items, self.details.get(), self.details.settings_from(), self.quality.scores,
+                              species.now["id"]))
 
     def unsaved(self):
         return self.image_path is not None and (bool(self.canvas.drawing) or self._state() != self.saved)
@@ -599,7 +694,7 @@ class MainWindow(QMainWindow):
         """'check' (go there first), 'save' (without it) or 'back'."""
         box = QMessageBox(QMessageBox.Question, "Quality check not finished",
                           "The quality check hasn't been done for this photo." if n == 0 else
-                          f"Only {n} of {len(quality.NAMES)} quality scores have been filled in.", parent=self)
+                          f"Only {n} of {len(quality.names())} quality scores have been filled in.", parent=self)
         box.setInformativeText("Any that are missing are saved as NA.")
         check = box.addButton("Go to quality check", QMessageBox.AcceptRole)
         save = box.addButton("Save without", QMessageBox.DestructiveRole)
@@ -698,6 +793,7 @@ class MainWindow(QMainWindow):
             "image_size": [self.canvas.image.width(), self.canvas.image.height()],
             "details": details, "camera_settings_from": self.details.settings_from(),
             "quality": self.quality.scores,
+            "species": {"id": species.now["id"], "name": species.now["name"]},
             "measurements": [self._full(m) for m in items]}, indent=1)
 
     @staticmethod
@@ -759,7 +855,7 @@ class MainWindow(QMainWindow):
         n = self.shape.count()
         box = QMessageBox(QMessageBox.Information, "Learned body shapes",
                           f"{n} whale{'' if n == 1 else 's'} you corrected on this computer "
-                          f"{'has' if n == 1 else 'have'} been added to the average body shape (1,459 whales from 2026).",
+                          f"{'has' if n == 1 else 'have'} been added to the average {species.now['name'].lower()} shape.",
                           parent=self)
         forget = box.addButton("Forget them", QMessageBox.DestructiveRole) if n else None
         box.addButton(QMessageBox.Ok)

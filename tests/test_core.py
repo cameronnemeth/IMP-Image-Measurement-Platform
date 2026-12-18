@@ -243,3 +243,35 @@ def test_compare_with_another_folder(tmp_path):
     assert compare.folder([image]) == []                            # its own .csv is not compared with itself
     (name, r), = compare.folder([image], str(tmp_path))
     assert r["diff"] == pytest.approx(3, abs=0.01) and len(r["widths"]) == 18
+
+
+def test_groups_from_file_names_and_sheets():
+    from whale_morphology.core import species
+    for text, group in (("2026_Calf_3.png", "calf"), ("calf", "calf"), ("mother", "adult"), ("yearling", "adult"),
+                        ("2026.01.26.02.01.png", None), ("Mother_Breath03", "adult")):
+        assert species.group_for(text) == group
+    assert species.how_to_click() == "Click the rostrum, blowhole, dorsal fin, and double-click the fluke notch."
+
+
+def test_new_species_soon_outweighs_the_humpback_shape(tmp_path):
+    from whale_morphology.core import species
+    species.folder = str(tmp_path / "species")
+    d = species.blank("Right whale")
+    d["groups"] = species.make_groups(["Female", "Male"])
+    species.save(d)
+    f = np.arange(1, 19) / 20
+    humpback = shape.ShapeModel().guess(f).sum(0)
+    ratios = np.append(humpback, 0.1) * 1.3
+    try:
+        assert d["id"] == "right_whale" and species.use("right_whale") and list(species.every()) == ["humpback", "right_whale"]
+        assert species.group_for("Female_2.png") == "female" and species.group_for("male.png") == "male"
+        model = shape.ShapeModel()
+        assert np.allclose(model.guess(f, "female").sum(0), humpback)          # nothing measured yet
+        for i in range(10):
+            assert model.learn(str(i), "female", ratios)
+        assert np.allclose(model.guess(f, "female").sum(0), humpback * 1.15)   # 10 of its own: halfway there
+        assert np.allclose(model.guess(f, "male").sum(0), humpback)
+    finally:
+        species.use("humpback")
+    (tmp_path / "species" / "broken.json").write_text("{}")
+    assert list(species.every()) == ["humpback", "right_whale"] and not species.use("broken")

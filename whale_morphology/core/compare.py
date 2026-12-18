@@ -9,9 +9,8 @@ import os
 
 import numpy as np
 
-from . import files
+from . import files, species
 from . import measurements as ms
-from .shape import FLUKE
 
 
 def read_csv(path):
@@ -65,7 +64,7 @@ def compare(m, old):
     if m.get("widths"):
         for f, w in zip(ms.fractions(m), ms.widths(m)):
             was = old.get(files.percent_name(m["name"], f).strip().lower())
-            if was and f <= FLUKE:                     # the fluke says nothing about the body
+            if was and f <= species.tail():                     # the fluke says nothing about the body
                 result["widths"].append((f, was, float(w), 100 * (w / was - 1)))
     return result
 

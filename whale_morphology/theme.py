@@ -126,14 +126,16 @@ def _stylesheet(k):
     #tools QToolButton:checked {{ background: {k['tool']}; color: {WHITE}; }}
     #hint {{ background: {GREEN}; color: {WHITE}; padding: 6px 12px; }}
     #imagebar {{ background: {k['window']}; border-top: 3px solid {TEAL}; }}
-    #imagebar QPushButton {{ background: {RED}; color: {WHITE}; border: none; font-weight: bold; }}
-    #imagebar QPushButton:hover {{ background: #E5282C; }}
+    #imagebar QPushButton[use="true"] {{ background: {RED}; color: {WHITE}; border: none; font-weight: bold; }}
+    #imagebar QPushButton[use="true"]:hover {{ background: #E5282C; }}
 
     QPushButton {{ background: {k['button']}; border: 1px solid {k['border']}; border-radius: 4px;
                    padding: 6px 11px; }}
     QPushButton:hover {{ border-color: {TEAL}; }}
     QPushButton:pressed {{ background: {k['pick']}; }}
     QPushButton:disabled {{ color: {k['disabled']}; }}
+    QPushButton[picker="true"] {{ background: {k['base']}; text-align: left; font-weight: bold; padding: 5px 20px 5px 8px; }}
+    QPushButton[picker="true"]::menu-indicator {{ subcontrol-position: right center; subcontrol-origin: padding; right: 7px; }}
     QPushButton[primary="true"] {{ background: {RED}; color: {WHITE}; border: none; font-weight: bold; }}
     QPushButton[primary="true"]:hover {{ background: #E5282C; }}
     QPushButton[primary="true"]:pressed {{ background: {DARK_RED}; }}

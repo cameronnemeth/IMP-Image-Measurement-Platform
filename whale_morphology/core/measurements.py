@@ -8,7 +8,7 @@
 #   line     (length) smooth / morphometrix / straight
 #   widths   (length) None, or:
 #              segments  how many equal parts the body is split into (20)
-#              group     "calf" or "adult" (which average shape)
+#              group     "calf" or "adult" (or another group of the species)
 #              out       [side A, side B]: pixels from the line to each handle
 #              state     [side A, side B]: for each handle
 #                          "guess"   placed by the app, moves with the others
@@ -21,7 +21,7 @@
 
 import numpy as np
 
-from . import areas, lines
+from . import areas, lines, species
 
 
 def new_length(name, points, line="smooth"):
@@ -94,25 +94,22 @@ def line_changed(m, before, shape, follow=True):
 
 def placed_on_body(m):
     """How many handles you placed yourself, leaving out the fluke."""
-    from .shape import FLUKE
-    body = fractions(m) <= FLUKE
+    body = fractions(m) <= species.tail()
     return int(sum((np.array(side) == "placed")[body].sum() for side in m["widths"]["state"]))
 
 
 def _body_guesses(m):
     """Body handles (not the fluke) that are still the app's own guess."""
-    from .shape import FLUKE
-    return (np.array(m["widths"]["state"]) == "guess") & (fractions(m) <= FLUKE)
+    return (np.array(m["widths"]["state"]) == "guess") & (fractions(m) <= species.tail())
 
 
 def guessed(measurements):
     """(body widths with a side that is still only a guess, all body widths)."""
-    from .shape import FLUKE
     n = total = 0
     for m in measurements:
         if m.get("widths"):
             n += int(_body_guesses(m).any(axis=0).sum())
-            total += int((fractions(m) <= FLUKE).sum())
+            total += int((fractions(m) <= species.tail()).sum())
     return n, total
 
 

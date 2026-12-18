@@ -6,12 +6,12 @@
 from PySide6.QtCore import QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QCheckBox, QColorDialog, QComboBox, QDoubleSpinBox, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QLabel,
-    QLineEdit, QListWidget, QListWidgetItem, QPushButton, QRadioButton, QScrollArea,
-    QMenu, QSlider, QSpinBox, QToolButton, QVBoxLayout, QWidget, QWidgetAction)
+    QCheckBox, QColorDialog, QComboBox, QDoubleSpinBox, QFormLayout, QFrame, QGridLayout, QHBoxLayout,
+    QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QPushButton, QRadioButton, QScrollArea,
+    QSlider, QSpinBox, QStyle, QStyleOptionButton, QStylePainter, QToolButton, QVBoxLayout, QWidget, QWidgetAction)
 
 from . import drawing, preferences, theme
-from .core import compare, lines
+from .core import compare, lines, species
 from .core import measurements as ms
 
 
@@ -21,6 +21,28 @@ def label(text, role=None, wrap=True):
     if role:
         w.setProperty("role", role)
     return w
+
+
+class MenuButton(QPushButton):
+    """Qt ignores the left padding of a button with a menu, so the text is drawn here."""
+    def paintEvent(self, e):
+        p, o = QStylePainter(self), QStyleOptionButton()
+        self.initStyleOption(o)
+        o.text = ""
+        p.drawControl(QStyle.CE_PushButton, o)
+        p.setPen(self.palette().buttonText().color())
+        room = self.rect().adjusted(9, 0, -24, 0)
+        p.drawText(room, Qt.AlignVCenter | Qt.AlignLeft,
+                   self.fontMetrics().elidedText(self.text(), Qt.ElideRight, room.width()))
+
+
+def menu_button():
+    """A button that shows the current choice and opens a menu."""
+    b = MenuButton()
+    b.setFocusPolicy(Qt.NoFocus)
+    b.setProperty("picker", True)
+    b.setMenu(QMenu(b))
+    return b
 
 
 def column(*widgets, margin=0):
@@ -198,8 +220,6 @@ class MeasurePanel(QWidget):
         form.setColumnStretch(1, 1)
         form.addWidget(label("Widths", "heading"), 0, 0, 1, 2)
         self.group = Combo()
-        self.group.addItem("Adult or juvenile", "adult")
-        self.group.addItem("Calf", "calf")
         self.segments = Spin()
         self.segments.setRange(2, 100)
         self.segments.setKeyboardTracking(False)
@@ -208,9 +228,8 @@ class MeasurePanel(QWidget):
         self.restart = QPushButton("Start widths again")
         self.add = QPushButton("Add widths to this length")
         self.count = label("", "note")
-        self.table = label("", "note")
-        self.table.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        form.addWidget(label("Whale", wrap=False), 1, 0)
+        self.group_label = label("Group", wrap=False)
+        form.addWidget(self.group_label, 1, 0)
         form.addWidget(self.group, 1, 1)
         form.addWidget(label("Segments", wrap=False), 2, 0)
         form.addWidget(self.segments, 2, 1)
@@ -218,7 +237,6 @@ class MeasurePanel(QWidget):
         form.addWidget(self.count, 4, 0, 1, 2)
         form.addWidget(self.restart, 5, 0, 1, 2)
         form.addWidget(self.add, 6, 0, 1, 2)
-        form.addWidget(self.table, 7, 0, 1, 2)
 
         # ---- Blowhole fill
         self.fill_box = QWidget()
@@ -325,7 +343,7 @@ class MeasurePanel(QWidget):
         self.empty.setVisible(tool is None)
         self.line_box.setVisible(is_length)
         self.width_box.setVisible(tool == "body")
-        for w in (self.restart, self.count, self.table):
+        for w in (self.restart, self.count):
             w.setVisible(has)
         self.follow.setVisible(has or not m)
         self.add.setVisible(bool(m) and not has)
@@ -384,10 +402,6 @@ class MeasurePanel(QWidget):
             n, placed, hidden = len(states), states.count("placed"), states.count("hidden")
             self.count.setText(f"{placed} of {n} handles placed by you, {n - placed - hidden} guessed"
                                + (f", {hidden} hidden (estimated)" if hidden else ""))
-            rows = [f"{100 * f:.0f}%:&nbsp;{w:.1f}" for f, w in zip(ms.fractions(m), ms.widths(m))]
-            cells = [rows[i:i + 3] for i in range(0, len(rows), 3)]
-            self.table.setText("<table cellspacing=3>" + "".join(
-                "<tr>" + "".join(f"<td width=86>{c}</td>" for c in r) + "</tr>" for r in cells) + "</table>")
 
     def _compare(self, m):
         result = compare.compare(m, self.old) if self.compare_on.isChecked() else None
@@ -404,6 +418,16 @@ class MeasurePanel(QWidget):
                      "without the fluke")
         self.compare_text.setText(text)
 
+    def show_groups(self):
+        """The groups of the species in use."""
+        self._busy = True
+        self.group.clear()
+        for g in species.now["groups"]:
+            self.group.addItem(g["name"], g["id"])
+        for w in (self.group, self.group_label):
+            w.setVisible(len(species.now["groups"]) > 1)
+        self._busy = False
+
     # ---- Changing ------------------------------------------------------------------
     def _rename(self):
         m = self.canvas.current()
@@ -417,6 +441,8 @@ class MeasurePanel(QWidget):
         self.canvas.edit(lambda m: m.update(line=kind))
 
     def _group(self):
+        if self._busy:
+            return
         group = self.group.currentData()
         self.canvas.options["group"] = group
         m = self.canvas.current()
@@ -587,7 +613,9 @@ class ImageBar(QFrame):
 
     def __init__(self):
         super().__init__(objectName="imagebar")
-        self.camera = None
+        self.camera, self.how = None, ""             # how: "" (assumed), "chosen" or "typed"
+        self.drones = menu_button()
+        self.drones.menu().aboutToShow.connect(self._drone_menu)
         self.id, self.notes = QLineEdit(), QLineEdit()
         self.notes.setPlaceholderText("Optional")
         self.focal, self.altitude, self.pixel = DoubleSpin(), DoubleSpin(), DoubleSpin()
@@ -600,8 +628,9 @@ class ImageBar(QFrame):
         self.altitude.setToolTip("Leave this at 0 to convert pixels to meters later")
         fields = QHBoxLayout()
         fields.setSpacing(12)
-        for name, w, width in (("Focal length (mm)", self.focal, 82), ("Pixel size (mm)", self.pixel, 88),
-                               ("Altitude (m)", self.altitude, 72), ("Image ID", self.id, 66), ("Notes", self.notes, 0)):
+        for name, w, width in (("Drone", self.drones, 168), ("Focal length (mm)", self.focal, 82), ("Pixel size (mm)", self.pixel, 88),
+                               ("Altitude (m)", self.altitude, 72),
+                               ("Image ID", self.id, 66), ("Notes", self.notes, 0)):
             part = QVBoxLayout()
             part.setSpacing(2)
             part.addWidget(label(name, "field", wrap=False))
@@ -611,6 +640,7 @@ class ImageBar(QFrame):
             fields.addLayout(part, 0 if width else 1)
         self.source, self.size = label("", "good"), label("", "note", wrap=False)
         self.use = QPushButton("")
+        self.use.setProperty("use", True)
         self.use.clicked.connect(self._use)
         below = QHBoxLayout()
         below.setSpacing(10)
@@ -625,10 +655,11 @@ class ImageBar(QFrame):
         lay.addLayout(fields)
         lay.addLayout(below)
         lay.addWidget(self.warning)
-        self.set(preferences.DETAILS)
-        for s in (self.id.textEdited, self.focal.valueChanged, self.altitude.valueChanged,
-                  self.pixel.valueChanged, self.notes.textEdited):
+        self.set(preferences.details())
+        for s in (self.id.textEdited, self.altitude.valueChanged, self.notes.textEdited):
             s.connect(self._edited)
+        for s in (self.focal.valueChanged, self.pixel.valueChanged):
+            s.connect(self._typed)
 
     def _edited(self):
         self._show_source()
@@ -661,41 +692,110 @@ class ImageBar(QFrame):
             if same_shape else "This is not the usual 3840 \u00d7 2160, and it has a different shape, so it was probably "
             "cropped. That is fine, as long as it was not also enlarged or shrunk.")
 
-    # ---- Where the focal length and pixel size came from ---------------------------
-    def show_camera(self, camera):
+    # ---- The drone, and where the focal length and pixel size came from -------------
+    def _now(self):
+        return self.focal.value(), round(self.pixel.value(), 6)
+
+    def drone(self):
+        """The name of the setup these settings belong to, or ''."""
+        return next((name for name, *both in preferences.drones() if tuple(both) == self._now()), "")
+
+    def _drone_menu(self):
+        menu, usual, current = self.drones.menu(), preferences.usual_drone()[0], self.drone()
+        menu.clear()
+        for name, focal, pixel in preferences.drones():
+            a = menu.addAction(f"{name}:  {focal:g} mm, {pixel:g} mm" + ("   (usual)" if name == usual else ""),
+                               lambda f=focal, p=pixel: self._choose(f, p))
+            a.setCheckable(True)
+            a.setChecked(name == current)
+        menu.addSeparator()
+        if current and current != usual:
+            menu.addAction(f"Make {current} the usual one", lambda: self._make_usual(current))
+        if current and len(preferences.drones()) > 1:
+            menu.addAction(f"Remove {current} from this list", lambda: self._remove_drone(current))
+        if not current:
+            menu.addAction("Save these settings as a new drone...", self._ask_drone)
+        else:
+            a = menu.addAction("To add a drone, type its settings first")
+            a.setEnabled(False)
+
+    def _choose(self, focal, pixel):
+        for w, value in ((self.focal, focal), (self.pixel, pixel)):
+            w.blockSignals(True)
+            w.setValue(value)
+            w.blockSignals(False)
+        self.how = "chosen"
+        self._edited()
+
+    def _ask_drone(self):
+        name, ok = QInputDialog.getText(self, "New drone", "Name, for example Phantom 4:")
+        if ok and name.strip():
+            self.add_drone(name.strip())
+
+    def add_drone(self, name):
+        others = [d for d in preferences.drones() if d[0] != name]
+        preferences.put("drones", others + [[name, *self._now()]])
+        self.how = "chosen"
+        self._edited()
+
+    def _make_usual(self, name):
+        preferences.put("usual_drone", name)
+        self._show_source()
+
+    def _remove_drone(self, name):
+        preferences.put("drones", [d for d in preferences.drones() if d[0] != name])
+        self._show_source()
+
+    def _typed(self):
+        self.how = "chosen" if self.drone() else "typed"
+        self._edited()
+
+    def show_camera(self, camera, saved=""):
+        """camera: found in the day's files, or None. saved: how the settings
+        were set when the photo was last saved."""
         self.camera = camera
+        self.how = "chosen" if saved.startswith("chosen") else "typed" if saved == "typed in" else ""
         self._show_source()
 
     def _expected(self):
-        c = self.camera or preferences.ASTRO
-        return c["focal"], c["pixel"]
+        return (self.camera["focal"], self.camera["pixel"]) if self.camera else tuple(preferences.usual_drone()[1:])
 
     def settings_from(self):
         """Saved in the points file, so it can be checked later."""
-        if (self.focal.value(), round(self.pixel.value(), 6)) != self._expected():
-            return "typed in"
-        return self.camera["source"] if self.camera else "Astro defaults (not looked up)"
+        if self.camera and self._now() == self._expected():
+            return self.camera["source"]
+        if self.how == "chosen" and self.drone():
+            return "chosen: " + self.drone()
+        if not self.how and self._now() == self._expected():
+            return f"{self.drone()} assumed (not looked up)"
+        return "typed in"
 
     def _show_source(self):
         focal, pixel = self._expected()
-        differs = self.settings_from() == "typed in"
-        if differs:
-            who = f"{self.camera['source']} says" if self.camera else "The usual Astro settings are"
-            text = f"Check these: {who} {focal:g} mm and {pixel:g} mm."
-        elif self.camera:
+        same, name, good = self._now() == (focal, pixel), self.drone(), True
+        if self.camera and same:
             text = f"<b>{self.camera['camera']}</b>, from {self.camera['source']}"
+        elif self.camera:
+            text, good = f"Check these: {self.camera['source']} says {focal:g} mm and {pixel:g} mm.", False
+        elif self.how == "chosen" and name:
+            text = f"<b>{name}</b>, chosen by you"
+        elif self.how:
+            text = "Typed in by you. To use them again, save them as a drone in the Drone menu."
+        elif same:
+            text, good = (f"<b>{name}</b> assumed, because nothing was found for this photo. If that is right, choose it in the "
+                          "Drone menu to confirm."), False
         else:
-            text = "<b>Usual Astro settings</b> (APS-C on). Nothing was found for this photo, so check it was the Astro."
+            text, good = (f"Check these: they don't match your usual drone ({preferences.usual_drone()[0]}: {focal:g} mm and "
+                          f"{pixel:g} mm)."), False
+        self.drones.setText(name or "Other")
         self.source.setText(text)
-        role = "good" if self.camera and not differs else "warning"
+        role = "good" if good else "warning"
         if self.source.property("role") != role:
             self.source.setProperty("role", role)
             self.source.style().unpolish(self.source)
             self.source.style().polish(self.source)
-        self.use.setVisible(differs)
+        self.use.setVisible(not good and not same)
         self.use.setText(f"Use {focal:g} and {pixel:g}")
 
     def _use(self):
-        focal, pixel = self._expected()
-        self.focal.setValue(focal)
-        self.pixel.setValue(pixel)
+        self._choose(*self._expected())

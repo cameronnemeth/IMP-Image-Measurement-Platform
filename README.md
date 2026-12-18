@@ -42,7 +42,7 @@ Focal length and pixel size are looked up for each image, in its folder and the 
 2. `video_metadata_<date>.csv`: the row of the video the image came from (image name starting with `YYYYMMDD_FF_VV`)
 3. `<video>_video_log.xlsx`: a Mavic video, so 19.35 mm and 0.0023 mm (3x camera) are used
 
-If none is found, the usual Astro settings are used (24 mm and 0.00575 mm, APS-C on) and the bar under the photo says so in red. The points file records where the settings came from. Altitude stays at 0, as in the lab protocol.
+If none is found, the usual drone in the Drone menu is assumed (Astro with APS-C on, to start with) and the bar under the photo says so in red until you confirm it or choose another. The points file records where the settings came from. Altitude stays at 0, as in the lab protocol.
 
 ## How the first guesses work
 

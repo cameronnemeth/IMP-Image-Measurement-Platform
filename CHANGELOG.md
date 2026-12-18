@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.7.1
+
+- Species are chosen, added and changed at the top of the left panel, not in the gear menu
+- Drone menu under the photo: choose Astro, Mavic or your own and its focal length and pixel size are filled in. Still set
+  by itself when the day's sheet is found
+- The camera is no longer part of a species
+- New species: clearer words for where the body ends
+
+## 0.7.0
+
+- Species: everything specific to humpbacks is now in one profile (resources/species_humpback.json). Nothing changes for
+  humpbacks
+- New species (gear menu, Species): starts as a copy of humpback, with its own landmarks, groups, tail and camera. Its
+  widths start from the humpback shape, which only counts as 10 animals, so its own soon take over
+- Each points file records its species, and opening one switches the app to it
+
+## 0.6.2
+
+- Each photo starts as adult or juvenile unless the day's sheet or the file name says calf. It is no longer carried over
+
+## 0.6.1
+
+- Removed the list of width values from the Measure tab (they are still in the .m.csv)
+
 ## 0.6.0
 
 - New Quality check tab: focus, roll, pitch, arch, length and width measurability, each scored 1 to 3

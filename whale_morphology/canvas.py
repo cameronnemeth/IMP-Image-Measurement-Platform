@@ -29,8 +29,7 @@ HINTS = {
             "edge is hidden.",
     "length": "Click along the body.  Double-click, right-click or Enter to finish.  Backspace: undo a "
               "point.  Esc: cancel.",
-    "body": "Click the rostrum, blowhole, dorsal fin, and double-click the fluke notch. Add more points if "
-            "the body is bent. The widths then appear.",
+    "body": "Add more points if the body is bent. The widths then appear.",      # after the species' landmarks
     "area": "Click around the edge.  Double-click, right-click or Enter to close the shape.  Backspace: undo "
             "a point.  Esc: cancel.",
     "fill": "Click the dark part of a blowhole.  Click its outline to add a point, right-click a point to remove "

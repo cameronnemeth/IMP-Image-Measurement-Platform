@@ -1,0 +1,101 @@
+{
+  "about": "Everything the app needs to know about one species. QUALITY WORDING IS A DRAFT, to be replaced by the lab's own. The 'name' of a quality check is its name in the .csv: don't change it once you have data.",
+  "id": "humpback",
+  "name": "Humpback whale",
+  "landmarks": [
+    "rostrum",
+    "blowhole",
+    "dorsal fin",
+    "fluke notch"
+  ],
+  "tail_from": 92,
+  "groups": [
+    {
+      "id": "adult",
+      "name": "Adult or juvenile",
+      "words": [
+        "mother",
+        "escort",
+        "adult",
+        "juvenile",
+        "yearling",
+        "nuclear",
+        "primary",
+        "secondary",
+        "singer"
+      ],
+      "shape": "adult"
+    },
+    {
+      "id": "calf",
+      "name": "Calf",
+      "words": [
+        "calf"
+      ],
+      "shape": "calf"
+    }
+  ],
+  "shape_counts_as": null,
+  "quality": [
+    {
+      "name": "quality_focus",
+      "title": "Focus",
+      "question": "How sharp is the whale?",
+      "scores": [
+        "sharp",
+        "slightly blurry",
+        "too blurry to see the edges"
+      ]
+    },
+    {
+      "name": "quality_roll",
+      "title": "Roll",
+      "question": "Is the whale turned onto its side?",
+      "scores": [
+        "flat, back facing straight up",
+        "slightly rolled",
+        "clearly rolled"
+      ]
+    },
+    {
+      "name": "quality_pitch",
+      "title": "Pitch",
+      "question": "Is the head or tail tipped up or down?",
+      "scores": [
+        "level",
+        "slightly tipped",
+        "clearly tipped, such as diving"
+      ]
+    },
+    {
+      "name": "quality_arch",
+      "title": "Arch",
+      "question": "Is the back bent up or down?",
+      "scores": [
+        "straight",
+        "slightly arched",
+        "clearly arched"
+      ]
+    },
+    {
+      "name": "quality_length",
+      "title": "Length measurability",
+      "question": "Can you see the rostrum tip and the fluke notch?",
+      "scores": [
+        "both clear",
+        "one is hard to see",
+        "one can't be placed"
+      ]
+    },
+    {
+      "name": "quality_width",
+      "title": "Width measurability",
+      "question": "Can you see both edges of the body?",
+      "scores": [
+        "clear all the way along",
+        "partly hidden",
+        "mostly hidden"
+      ]
+    }
+  ]
+}
