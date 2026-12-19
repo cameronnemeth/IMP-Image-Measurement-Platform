@@ -1,8 +1,9 @@
 # =============================================================================
 # core/quality.py: the quality check
 # =============================================================================
-# Six things are scored for each photo: 1 (good), 2 (medium) or 3 (poor), as
-# in Christiansen et al. (2018) and van Aswegen et al. (2024, 2025). Only the
+# Seven things are scored for each photo: 1 (good), 2 (medium) or 3 (poor).
+# The definitions are Table S1, word for word, and the example photos Fig. S2,
+# of Christiansen et al. (2018), Supplement 1. Only the
 # raw scores are saved. Which images to leave out is decided later, in the
 # analysis scripts.
 #
@@ -32,5 +33,5 @@ def scored(scores):
 
 
 def rows(scores):
-    """The lines for the .csv: always all six, NA if not scored."""
+    """The lines for the .csv: always all of them, NA if not scored."""
     return [[name, "NA" if scores[name] is None else scores[name], "Score"] for name in names()]

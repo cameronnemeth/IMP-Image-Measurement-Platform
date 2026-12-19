@@ -1,5 +1,5 @@
 {
-  "about": "Everything the app needs to know about one species. QUALITY WORDING IS A DRAFT, to be replaced by the lab's own. The 'name' of a quality check is its name in the .csv: don't change it once you have data.",
+  "about": "Everything the app needs to know about one species. The 'name' of a quality check is its name in the .csv: don't change it once you have data.",
   "id": "humpback",
   "name": "Humpback whale",
   "landmarks": [
@@ -39,63 +39,74 @@
   "quality": [
     {
       "name": "quality_focus",
-      "title": "Focus",
-      "question": "How sharp is the whale?",
+      "title": "Camera focus",
       "scores": [
-        "sharp",
-        "slightly blurry",
-        "too blurry to see the edges"
-      ]
+        "The picture is sharp with the contour of the whale’s body clearly visible.",
+        "The picture is blurry, but still clear enough to make out the contour of the whales body.",
+        "The picture is too blurry to make out the contour of the whales body."
+      ],
+      "picture": "quality_focus.jpg"
+    },
+    {
+      "name": "quality_straightness",
+      "title": "Body straightness",
+      "scores": [
+        "The body axis midline crosses the peduncle closer to the centre than to the edges.",
+        "The body axis midline crosses the peduncle closer to the edges than to the centre, but does not cross outside the peduncle.",
+        "The body axis midline crosses outside the peduncle of the animal."
+      ],
+      "picture": "quality_straightness.jpg"
     },
     {
       "name": "quality_roll",
-      "title": "Roll",
-      "question": "Is the whale turned onto its side?",
+      "title": "Body roll",
       "scores": [
-        "flat, back facing straight up",
-        "slightly rolled",
-        "clearly rolled"
-      ]
-    },
-    {
-      "name": "quality_pitch",
-      "title": "Pitch",
-      "question": "Is the head or tail tipped up or down?",
-      "scores": [
-        "level",
-        "slightly tipped",
-        "clearly tipped, such as diving"
-      ]
+        "The blowhole of the whale is aligned with the midline body axis of the whale.",
+        "The blowhole of the whale deviates slightly (<1/3 of the eye width) from the midline body axis of the animal.",
+        "The blowhole of the whale deviates significantly (>1/3 of the eye width) from the midline body axis."
+      ],
+      "picture": "quality_roll.jpg"
     },
     {
       "name": "quality_arch",
-      "title": "Arch",
-      "question": "Is the back bent up or down?",
+      "title": "Body arch",
       "scores": [
-        "straight",
-        "slightly arched",
-        "clearly arched"
-      ]
+        "No visible arching of the body. The animal is lying vertically flat in the water.",
+        "The head or the peduncle/tail region of the animal is slightly lifted or dropped.",
+        "The head or the peduncle/tail region of the animal is significantly lifted or dropped, or both the head and the peduncle/tail region is slightly lifted or dropped."
+      ],
+      "picture": "quality_arch.jpg"
+    },
+    {
+      "name": "quality_pitch",
+      "title": "Body pitch",
+      "scores": [
+        "The body axis of the whale is not angled vertically.",
+        "The body axis of the whale is angled slightly in the vertical plane, either up or down.",
+        "The body axis of the whale is angled significantly in the vertical plane, either up or down."
+      ],
+      "picture": "quality_pitch.jpg"
     },
     {
       "name": "quality_length",
-      "title": "Length measurability",
-      "question": "Can you see the rostrum tip and the fluke notch?",
+      "title": "Body length measurability",
       "scores": [
-        "both clear",
-        "one is hard to see",
-        "one can't be placed"
-      ]
+        "Both the tip of the rostrum and the notch of the tail fluke are clearly visible.",
+        "The tip of the rostrum or the notch of the tail fluke is unclear or partly obscured, but can still be approximated.",
+        "The tip of the rostrum and/or the notch of the tail fluke are not visible due to spray, water distortion, another animal or object, or is too far down in the water column."
+      ],
+      "picture": "quality_length.jpg"
     },
     {
       "name": "quality_width",
-      "title": "Width measurability",
-      "question": "Can you see both edges of the body?",
+      "title": "Body width measurability",
       "scores": [
-        "clear all the way along",
-        "partly hidden",
-        "mostly hidden"
-      ]
+        "The body contour of the whale is clearly visible.",
+        "The body contour of the whale is mostly visible, but some parts of the body are unclear or obscured. Missing parts of the contour can be reliably extrapolated from visible parts of the body.",
+        "The body contour of the whale is unclear and obscured to such a degree that extrapolation of the body contour based on visible parts of the body is not possible."
+      ],
+      "picture": "quality_width.jpg"
     }
-  ]
+  ],
+  "quality_source": "Table S1 and Fig. S2 of Christiansen et al. (2018), Marine Ecology Progress Series 592: 267–281, Supplement 1"
 }

@@ -11,7 +11,9 @@
 #                     sheet. "shape": the humpback shape its guesses start from
 #   shape_counts_as   how many animals that humpback shape counts as. Low, so
 #                     a new species' own animals soon outweigh it
-#   quality           the quality check: names in the .csv, and wording
+#   quality           the quality check: names in the .csv, wording, and example
+#                     pictures (in resources, or next to your own profile)
+#   quality_source    where the wording and pictures are from
 #
 # Humpback (resources/species_humpback.json) comes with the app. Others are
 # made in the app (top of the left panel) and kept in a folder called species,
@@ -45,7 +47,7 @@ def _read(path):
     for q in d["quality"]:
         if len(q["scores"]) != 3:
             raise ValueError("a quality check needs wording for 1, 2 and 3")
-        q["name"], q["title"], q["question"]
+        q["name"], q["title"]
     return d
 
 
@@ -122,6 +124,15 @@ def group_for(text):
         for word in g["words"]:
             if re.search(rf"(?<![a-z]){re.escape(word)}(?![a-z])", text.lower()):
                 return g["id"]
+    return None
+
+
+def picture(name):
+    """Where an example picture is, or None."""
+    for place in (folder, os.path.dirname(_built_in)):
+        path = os.path.join(place, name) if place and name else ""
+        if os.path.isfile(path):
+            return path
     return None
 
 

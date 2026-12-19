@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0
+
+- Quality check: the definitions are now Table S1 of Christiansen et al. (2018), Supplement 1, word for word, with the
+  example photos of its Fig. S2
+- New score: body straightness (`quality_straightness`), so there are seven. They follow the order of the table
+- One check is open at a time, with its photos and definitions. Click the photos to see them larger
+
 ## 0.7.1
 
 - Species are chosen, added and changed at the top of the left panel, not in the gear menu

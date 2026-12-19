@@ -45,7 +45,7 @@ a box</b> around several. Hidden handles are estimated from the rest of the body
 <li><b>Save and next</b>. If some widths are still guesses, it asks whether you have checked them.</li>
 </ol>
 <h2>Quality check</h2>
-<p>In the <b>Quality check</b> tab, score six things from 1 (good) to 3 (poor). With that tab open you can just press
+<p>In the <b>Quality check</b> tab, score seven things from 1 (good) to 3 (poor). With that tab open you can just press
 <b>1</b>, <b>2</b> or <b>3</b>, and it moves to the next one. The raw scores go at the bottom of the .m.csv, as <i>NA</i> if you
 skip them.</p>
 <h2>Blowholes</h2>
@@ -325,7 +325,7 @@ class MainWindow(QMainWindow):
 
     def _press_score(self, n):
         if self.tabs.currentWidget() is self.quality and self.image_path:
-            self.quality.score_next(n)
+            self.quality.score_now(n)
 
     # ---- Species ------------------------------------------------------------------------
     def _species_menu(self, menu):

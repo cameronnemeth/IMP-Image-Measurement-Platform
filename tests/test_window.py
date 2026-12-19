@@ -609,7 +609,7 @@ def test_quality_check(win):
     def scores():
         with open(win.base + ".m.csv", newline="") as f:
             return [r for r in csv_module.reader(f) if r[0].startswith("quality_")]
-    names = ["quality_focus", "quality_roll", "quality_pitch", "quality_arch", "quality_length", "quality_width"]
+    names = ["quality_" + n for n in ("focus", "straightness", "roll", "arch", "pitch", "length", "width")]
     q = win.quality
     measure(win)
     QTest.keyClick(win, Qt.Key_3)                                  # only counts with the tab open
@@ -619,16 +619,16 @@ def test_quality_check(win):
     assert not win.save() and asked == [0] and win.tabs.currentWidget() is q
     for key in (Qt.Key_1, Qt.Key_2, Qt.Key_3):
         QTest.keyClick(win, key)
-    assert [q.scores[n] for n in names] == [1, 2, 3, None, None, None]
+    assert [q.scores[n] for n in names] == [1, 2, 3, None, None, None, None]
     win._ask_quality = lambda n: asked.append(n) or "save"
     assert win.save() and asked == [0, 3]
-    assert scores() == [[n, v, "Score"] for n, v in zip(names, ["1", "2", "3", "NA", "NA", "NA"])]
+    assert scores() == [[n, v, "Score"] for n, v in zip(names, ["1", "2", "3", "NA", "NA", "NA", "NA"])]
     with open(win.base + ".m.csv") as f:
-        assert f.read().rstrip().splitlines()[-7].endswith("Pixels")          # under all the measurements
+        assert f.read().rstrip().splitlines()[-8].endswith("Pixels")          # under all the measurements
     win._ask_replace = lambda found: "replace"
     for n in names[3:]:
         q.buttons[n, 1].click()
-    q.buttons["quality_roll", 2].click()                           # again: clears it
+    q.buttons["quality_roll", 3].click()                           # again: clears it
     assert q.scores["quality_roll"] is None and not q.done() and win.unsaved()
     q.buttons["quality_roll", 1].click()
     win._ask_quality = lambda n: pytest.fail("it is done")
@@ -636,7 +636,7 @@ def test_quality_check(win):
     win.step(1)
     assert not any(q.scores.values())                              # not carried over
     win.step(-1)
-    assert [q.scores[n] for n in names] == [1, 1, 3, 1, 1, 1] and not win.unsaved()
+    assert [q.scores[n] for n in names] == [1, 2, 1, 1, 1, 1, 1] and not win.unsaved()
 
 
 def test_old_yellow_is_replaced(win):
@@ -703,7 +703,7 @@ def test_changing_a_species_keeps_its_groups(win):
     box.groups.setText("Calf, Adult")
     new = box.profile()
     assert new["id"] == "minke_whale" and [g["id"] for g in new["groups"]] == ["calf", "adult"]
-    assert new["groups"][0]["shape"] == "calf" and len(new["quality"]) == 6
+    assert new["groups"][0]["shape"] == "calf" and len(new["quality"]) == 7
 
 
 def test_drone_menu(win):
@@ -739,3 +739,22 @@ def test_drone_menu(win):
     assert bar.drones.text() == "Phantom 4" and "assumed" in bar.source.text()
     click_item("Remove Phantom 4")
     assert [d[0] for d in preferences.drones()] == [d[0] for d in preferences.DRONES]
+
+
+def test_quality_definitions_and_photos(win):
+    from PySide6.QtGui import QPixmap
+    from whale_morphology.core import quality, species
+    q = win.quality
+    for c in quality.checks():
+        assert not QPixmap(species.picture(c["picture"])).isNull()
+    shown = lambda: [name for name, body in q.bodies.items() if not body.isHidden()]
+    assert shown() == ["quality_focus"]
+    q.score_now(1)
+    assert shown() == ["quality_straightness"]
+    q.open("quality_focus")                                        # back to one that is done
+    q.score_now(2)
+    assert q.scores["quality_focus"] == 2 and shown() == ["quality_straightness"]
+    assert "&lt;1/3 of the eye width" in q.guide_html()            # not read as a web tag
+    q.set({"quality_focus": 1, "quality_roll": 1, "quality_arch": 1, "quality_pitch": 1, "quality_length": 1,
+           "quality_width": 1})                                    # saved before there were seven
+    assert shown() == ["quality_straightness"] and not q.done()
