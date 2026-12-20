@@ -20,9 +20,11 @@
 #   4_left_out       left_out.csv: whales that failed a check, and why
 #   check_pictures   a small picture of each whale with its points, to look at
 #   whale_list.csv   every whale, and where it came from
+#
+# Photos that are in model_performance are never added (held.py).
 # =============================================================================
 
-import csv
+import argparse
 import glob
 import hashlib
 import json
@@ -32,7 +34,6 @@ import shutil
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
-from itertools import product
 
 import cv2
 import numpy as np
@@ -41,67 +42,31 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.dirname(HERE)]
 
 import read_morphometrix as mm
-from whale_morphology.core import flight, species
+from held import OTHER_PHOTO, SAME_PHOTO, Held, flight_of, seen_as
+from whale_morphology.core import collect, flight, species
+from whale_morphology.core.collect import nearest, read_table, sheet_roles, write_table
 
 TRAINING = r"D:\whale_morphology\training_data"
-SAME_PHOTO = 1.5                  # photos that differ less than this (gray levels, 0-255) are the same
 SPECIES = "humpback"              # for MorphoMetriX files, which don't say
-TEST_DAYS = ["20260128"]          # whole days kept apart, to test each new version on
+TEST_DAYS = ["20260119", "20260128"]    # whole days kept apart, to test each new version on
 # Whole flights kept apart too, picked at random from each day (Dec 19, 2026). Never
 # single photos: the same whales can be in several photos of a flight.
 TEST_FLIGHTS = ["2026.01.08.07", "2026.01.09.02", "2026.01.09.03", "2026.01.09.06", "2026.01.09.12", "2026.01.10.09",
                 "2026.01.10.14", "2026.01.11.05", "2026.01.17.05", "2026.01.17.08", "2026.01.18.01", "2026.01.18.04",
                 "2026.01.18.12", "2026.01.20.05", "2026.01.20.06", "2026.01.20.13", "2026.01.20.14"]
 
-PHOTO = (".png", ".jpg", ".jpeg", ".tif", ".tiff")
 LIST = ["name", "day", "use", "group", "role", "measured_in", "length_pixels", "enlarged", "quality_done", "photo_from",
         "points_from", "picture_from", "fingerprint", "added"]
-EXTRA = r"( ?\(\d+\))?"                                   # "name (1).csv", from downloading twice
-
-
-def find_files(folder, skip=""):
-    """Every photo and every measurement in a folder, by NAME. skip: the
-    training folder itself."""
-    photos, app, tables, pictures = {}, {}, {}, {}
-    for here, inside, names in os.walk(folder):
-        inside[:] = [d for d in inside if os.path.join(here, d) != skip and not re.fullmatch(r"aerial.?id|replaced_measurements|\..*", d, re.I)]
-        mine = {n[:-len(".whale_morphology")] for n in names if n.endswith(".whale_morphology")}
-        for n in names:
-            path, (stem, kind) = os.path.join(here, n), os.path.splitext(n)
-            if n.endswith(".whale_morphology"):
-                app.setdefault(stem, path)
-            elif found := re.fullmatch(rf"(.+?)(\.m)?{EXTRA}\.csv", n, re.I):
-                if found[1] not in mine:                                  # this app makes files with the same names
-                    tables.setdefault(found[1], []).append(path)
-            elif found := re.fullmatch(rf"(.+?)(\.m)?{EXTRA}-measurements{EXTRA}\.png", n, re.I):
-                pictures.setdefault(found[1], []).append(path)
-            elif kind.lower() in PHOTO and not re.search(r"-measure(d|ments)(_\d+)?$|_distorted$|_aerial_ID$", stem, re.I):
-                photos.setdefault(stem, []).append(path)
-    # Which picture goes with which .csv is checked later, from what is in them
-    morpho = {n: sorted(product(tables[n], pictures[n]), key=lambda p: (len(p[0]) + len(p[1]), p)) for n in tables if n in pictures}
-    return photos, app, morpho
-
-
-def nearest(photos, to):
-    """The photo in the same folder, else in measurement_files, else the first."""
-    here = os.path.dirname(to)
-    return min(photos, key=lambda p: (os.path.dirname(p) != here, os.path.basename(os.path.dirname(p)) != "measurement_files", p))
 
 
 def from_app(path, photo):
     """The points of a whale measured in this app."""
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
-    lengths = [m for m in data["measurements"] if m["kind"] == "length"]
-    m = next((m for m in lengths if m["name"] == "TL"), None)
-    if not m:
-        raise mm.Problem("no length called TL")
-    if not m.get("widths") or m["widths"]["segments"] != 20:
-        raise mm.Problem("no widths at every 5%")
+    if why := collect.unfinished(data):
+        raise mm.Problem(why)
+    m = next(m for m in data["measurements"] if m["kind"] == "length" and m["name"] == "TL")
     state = np.array(m["widths"]["state"])
-    unchecked = np.isin(state, ("guess", "model"))[:, :17]                          # the last two cross the fluke
-    if unchecked.any():
-        raise mm.Problem(f"{unchecked.sum()} width handles were not checked")
     image = mm.open_image(photo)
     if image is None or [image.shape[1], image.shape[0]] != list(data["image_size"]):
         raise mm.Problem("the photo is a different size than when it was measured")
@@ -134,11 +99,6 @@ def check_picture(photo, whale, path):
     cv2.imencode(".jpg", crop, [cv2.IMWRITE_JPEG_QUALITY, 85])[1].tofile(path)
 
 
-def seen_as(image):
-    """A tiny gray copy, to recognize the photo whatever its size or file type."""
-    return cv2.resize(cv2.cvtColor(image, cv2.COLOR_BGR2GRAY), (96, 54), interpolation=cv2.INTER_AREA)
-
-
 def looks_of(home, listed):
     """The tiny copy of every photo already there, and where its whale is. Made
     once, then kept in looks.npz."""
@@ -166,6 +126,14 @@ def _place(whale):
     return np.array(whale["line"], float)[[0, -1]].ravel() / whale["image_size"][0]
 
 
+def differs(path, whale):
+    """Were the points changed since they were added?"""
+    with open(path, encoding="utf-8") as f:
+        old = json.load(f)
+    return any(np.shape(old[k]) != np.shape(whale[k]) or np.abs(np.array(old[k]) - whale[k]).max() > 0.02
+               for k in ("line", "side_a", "side_b")) or old.get("group") != whale.get("group")
+
+
 def same_whale(looks, look, whale):
     """The name of the same whale in the same photo, or None. Another whale in
     the same photo is not a repeat."""
@@ -173,32 +141,6 @@ def same_whale(looks, look, whale):
         if np.abs(old[:-4] - look.ravel().astype(float)).mean() < SAME_PHOTO and np.abs(old[-4:] - _place(whale)).max() < 0.02:
             return name
     return None
-
-
-def sheet_roles(folder):
-    """Who is who, from every photogrammetry sheet in the folder: NAME -> role."""
-    roles = {}
-    for here, _, names in os.walk(folder):
-        for n in names:
-            if re.search(r"photogrammetry_sheet.*\.csv$", n, re.I):
-                roles.update({re.sub(r"\.(png|jpe?g|tiff?)$", "", r.get("filename") or "", flags=re.I): (r.get("role") or "").strip().lower()
-                              for r in read_table(os.path.join(here, n))})
-    return roles
-
-
-def read_table(path):
-    if not os.path.isfile(path):
-        return []
-    with open(path, encoding="utf-8-sig", newline="") as f:
-        return list(csv.DictReader(f))
-
-
-def write_table(path, columns, rows):
-    with open(path + ".tmp", "w", encoding="utf-8-sig", newline="") as f:
-        w = csv.DictWriter(f, columns, extrasaction="ignore")
-        w.writeheader()
-        w.writerows(rows)
-    os.replace(path + ".tmp", path)
 
 
 def save(home, use, whale, about):
@@ -255,16 +197,24 @@ def read_again(training=TRAINING, say=print):
     return {"again": len(again), "moved": len(moved), "kept": len(missing)}
 
 
-def add(folder, training=TRAINING, say=print):
-    """Adds a folder's whales. How many were added, skipped and left out."""
-    photos, app, morpho = find_files(folder, os.path.normpath(training))
+def add(folder, training=TRAINING, say=print, photos_in="", usual=SPECIES):
+    """Adds a folder's whales. How many were added, skipped and left out.
+    photos_in: where the photos are, if not in the folder. usual: the species of
+    MorphoMetriX files, which don't say."""
+    photos, app, morpho = collect.all_files(folder, photos_in, os.path.normpath(training))
     names = sorted(set(app) | set(morpho))
     say(f"\n{folder}\n{len(names)} measured whales found ({len(app)} in this app, {len(set(morpho) - set(app))} only in MorphoMetriX)")
-    count, roles = {"added": 0, "already there": 0, "repeats": 0, "left out": 0}, sheet_roles(folder)
+    count, roles = {"added": 0, "updated": 0, "already there": 0, "repeats": 0, "left out": 0}, sheet_roles(folder)
+    held = Held(training)
     for i, name in enumerate(names, 1):
         tries = [("this app", app[name])] if name in app else []
         tries += [("MorphoMetriX", pair) for pair in morpho.get(name, [])]
         whale, why, picture = None, [], ""
+        usual_here = collect.species_in_export(app.get(name) or morpho[name][0][0], usual)
+        if name not in app and any(r["name"] == name and r["points_from"] in [c for c, _ in morpho[name]]
+                                   for r in read_table(os.path.join(training, usual_here, "whale_list.csv"))):
+            count["already there"] += 1                      # the very same file: no need to read it again
+            continue
         for program, source in tries:
             try:
                 if name not in photos:
@@ -275,13 +225,13 @@ def add(folder, training=TRAINING, say=print):
                 else:
                     source, picture = source
                     photo = nearest(photos[name], source)
-                    whale = mm.read(picture, photo, source)
+                    whale = mm.read(picture, photo, source, usual_here == species.HUMPBACK)
                 break
             except mm.Problem as problem:
                 why += [f"{program}: {problem}"] * (f"{program}: {problem}" not in why)
             except (OSError, ValueError, KeyError, TypeError) as error:
                 why.append(f"{program}: the file can't be read ({error})")
-        kind = (whale or {}).get("species", SPECIES)
+        kind = (whale or {}).get("species", usual_here)
         home = os.path.join(training, kind)
         for part in ("1_put_new_data_here", "2_train", "3_test", "4_left_out", "check_pictures"):
             os.makedirs(os.path.join(home, part), exist_ok=True)
@@ -296,12 +246,32 @@ def add(folder, training=TRAINING, say=print):
             continue
         with open(photo, "rb") as f:
             fingerprint = hashlib.sha1(f.read()).hexdigest()[:16]
-        same = [r for r in listed if r["name"] == name or r["fingerprint"] == fingerprint]
-        if same and not (program == "this app" and same[0]["measured_in"] != "this app"):
-            count["already there"] += 1
-            continue
+        there = {r["name"] for r in listed if r["fingerprint"] == fingerprint}
         look = seen_as(mm.open_image(photo))
-        twin = same_whale(looks_of(home, listed), look, whale)
+        if (name, look) in held:
+            count["kept for testing"] = count.get("kept for testing", 0) + 1
+            say(f"{i:4} of {len(names)}  {name}  NOT ADDED: it is in model_performance, so the model must never learn from it")
+            continue
+        looks = looks_of(home, listed)
+        there = {n for n in there if np.abs(looks[n][-4:] - _place(whale)).max() < 0.02}         # another whale in it is not a repeat
+        same = [r for r in listed if r["name"] == name] or [r for r in listed if r["name"] in there]
+        first = name
+        if same and same[0]["fingerprint"] != fingerprint and \
+                np.abs(looks[same[0]["name"]][:-4] - look.ravel().astype(float)).mean() > OTHER_PHOTO:
+            # Another photo that happens to have the same name, such as from another lab
+            same = [r for r in listed if r["name"] in there]
+            k = 2
+            while not same and any(r["name"] == f"{name}_{k}" for r in listed):
+                k += 1
+            first = same[0]["name"] if same else f"{name}_{k}"
+        if same:
+            mine, before = program == "this app", same[0]["measured_in"] == "this app"
+            changed = mine and before and os.path.normcase(same[0]["points_from"]) == os.path.normcase(source) and \
+                differs(os.path.join(home, "2_train" if same[0]["use"] == "train" else "3_test", same[0]["name"] + ".json"), whale)
+            if not (mine and not before or changed):
+                count["already there"] += 1
+                continue
+        twin = same_whale(looks, look, whale)
         if twin and not same:
             count["repeats"] += 1
             say(f"{i:4} of {len(names)}  {name}  REPEAT of {twin}")
@@ -310,10 +280,12 @@ def add(folder, training=TRAINING, say=print):
         group = whale.get("group") or species.group_for(role) or species.group_for(name) or ""     # blank: not known
         day = (re.match(r"(\d{4})\.?(\d\d)\.?(\d\d)", name) or [""])
         day = "".join(day.groups()) if day[0] else ""
-        use = "test" if day in TEST_DAYS or name.rsplit(".", 1)[0] in TEST_FLIGHTS else "train"
-        if same:                                             # now measured in this app: replaces MorphoMetriX's points
-            name_there, use = same[0]["name"], same[0]["use"]
-            listed = [r for r in listed if r["name"] != name_there]
+        use = "test" if day in TEST_DAYS or name.rsplit(".", 1)[0] in TEST_FLIGHTS or flight_of(name) in held.flights else "train"
+        if same:                                             # measured again in this app: replaces the points there
+            first, use = same[0]["name"], same[0]["use"]
+            listed = [r for r in listed if r["name"] != first]
+        _looks[home][first] = np.r_[look.ravel(), _place(whale)]
+        name = first
         place = os.path.join(home, "2_train" if use == "train" else "3_test")
         ending = os.path.splitext(photo)[1].lower()
         shutil.copy2(photo, os.path.join(place, name + ending))
@@ -324,14 +296,27 @@ def add(folder, training=TRAINING, say=print):
                        "points_from": source, "picture_from": picture, "fingerprint": fingerprint, "added": time.strftime("%Y-%m-%d")})
         write_table(list_path, LIST, sorted(listed, key=lambda r: r["name"]))
         write_table(left_path, ["name", "reason", "from"], left)
-        count["added"] += 1
-        say(f"{i:4} of {len(names)}  {name}  added to {use} ({group or 'group not known'}, {program})"
+        count["updated" if same else "added"] += 1
+        say(f"{i:4} of {len(names)}  {name}  {'updated in' if same else 'added to'} {kind}, {use} ({group or 'group not known'}, {program})"
             + ("  MEASURED FROM TAIL TO HEAD: turned around" if whale.get("turned") else ""))
+    for home, looks in _looks.items():
+        np.savez_compressed(os.path.join(home, "looks.npz"), **looks)
     say("\nDone: " + ", ".join(f"{n} {what}" for what, n in count.items()))
     return count
 
 
 def main():
+    ask = argparse.ArgumentParser()
+    ask.add_argument("--folder", help="add this folder, without asking anything (the button in the app)")
+    ask.add_argument("--photos", default="", help="where the photos are, if not in the folder")
+    ask.add_argument("--species", default=SPECIES, help="for MorphoMetriX files")
+    ask.add_argument("--training", default=TRAINING)
+    a = ask.parse_args()
+    if a.folder:
+        say = lambda text: print(text, flush=True)
+        read_again(a.training, say)
+        add(os.path.normpath(a.folder), a.training, say, a.photos, a.species)
+        return
     from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
     app = QApplication.instance() or QApplication([])
     training = TRAINING if os.path.isdir(TRAINING) else \
@@ -345,7 +330,7 @@ def main():
             break
         app.processEvents()
         n = add(os.path.normpath(folder), training)
-        text = f"{n['added']} added\n{n['already there']} already there\n{n['repeats']} repeats\n{n['left out']} left out"
+        text = f"{n['added']} added\n{n['updated']} updated\n{n['already there']} already there\n{n['repeats']} repeats\n{n['left out']} left out"
         if n["left out"]:
             text += "  (see 4_left_out)"
         if QMessageBox.question(None, "Done", text + "\n\nAdd another folder?") != QMessageBox.Yes:

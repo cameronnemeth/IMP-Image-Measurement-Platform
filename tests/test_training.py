@@ -9,15 +9,16 @@ cv2 = pytest.importorskip("cv2")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "training"))
 import add_to_training as add
 import read_morphometrix as mm
+from whale_morphology.core import collect
 
 
 with open(os.path.join(os.path.dirname(mm.__file__), "..", "whale_morphology", "resources", "average_shape.json")) as f:
     USUAL = np.array(json.load(f)["adult"]["mean"])
 
 
-def picture_and_csv(folder, name):
+def picture_and_csv(folder, name, seed=1):
     """A pretend photo, and what MorphoMetriX would make from it."""
-    rng = np.random.default_rng(1)
+    rng = np.random.default_rng(seed)
     photo = cv2.GaussianBlur(rng.integers(60, 200, (900, 1600, 3), np.uint8), (0, 0), 6)
     photo = cv2.normalize(photo, None, 40, 200, cv2.NORM_MINMAX)
     line = np.stack([np.linspace(300, 1300, 21), np.full(21, 450.0)], 1)
@@ -64,13 +65,13 @@ def test_adding_a_day(tmp_path):
     for end in (".m.csv", ".m-measurements.png"):                                      # no photo, only a headshot
         os.link(day / f"2026.01.13.01.01{end}", day / f"2026.01.13.01.02{end}")
     quiet = lambda text: None
-    assert add.add(str(day), str(training), quiet) == {"added": 1, "already there": 0, "repeats": 0, "left out": 1}
-    assert add.add(str(day), str(training), quiet) == {"added": 0, "already there": 1, "repeats": 0, "left out": 1}
+    assert add.add(str(day), str(training), quiet) == {"added": 1, "updated": 0, "already there": 0, "repeats": 0, "left out": 1}
+    assert add.add(str(day), str(training), quiet) == {"added": 0, "updated": 0, "already there": 1, "repeats": 0, "left out": 1}
     with open(training / "humpback" / "2_train" / "2026.01.13.01.01.json") as f:
         assert len(json.load(f)["line"]) == 21
     listed = add.read_table(str(training / "humpback" / "whale_list.csv"))
     assert [r["group"] for r in listed] == [""]                                         # no sheet: not guessed
-    assert add.find_files(str(tmp_path), str(training))[0].keys() == {"2026.01.13.01.01"}
+    assert collect.find_files(str(tmp_path), str(training))[0].keys() == {"2026.01.13.01.01"}
 
 
 def test_odd_files_and_repeats(tmp_path):
@@ -91,7 +92,7 @@ def test_odd_files_and_repeats(tmp_path):
     rows = rows[:2] + [f"{n},{float(v) * 0.75:.2f},{u}" for n, v, u in (r.split(",") for r in rows[2:])]
     (files / "copy.m.csv").write_text("\n".join(rows) + "\n")
     quiet = lambda text: None
-    assert add.add(str(files), str(training), quiet) == {"added": 1, "already there": 0, "repeats": 1, "left out": 0}
+    assert add.add(str(files), str(training), quiet) == {"added": 1, "updated": 0, "already there": 0, "repeats": 1, "left out": 0}
     assert add.read_table(str(training / "humpback" / "whale_list.csv"))[0]["group"] == "calf"
 
 

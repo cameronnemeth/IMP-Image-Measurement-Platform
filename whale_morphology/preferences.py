@@ -52,6 +52,11 @@ def usual_drone():
     return next((d for d in every if d[0] == get("usual_drone", "")), every[0])
 
 
+def training_folder():
+    """Where the training data is, on the computer of whoever trains the model."""
+    return get("training_folder", "") or r"D:\whale_morphology\training_data"
+
+
 def open_in():
     """The tool photos open in."""
     tool = get("open_in", "body")

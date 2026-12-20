@@ -213,7 +213,7 @@ def _body_line(black, a, b, length):
     return np.vstack([ends[0], line, ends[1]])
 
 
-def read(picture_path, photo_path, csv_path):
+def read(picture_path, photo_path, csv_path, humpback=True):
     """A dictionary with the points in photo pixels, or a Problem."""
     length, widths, details = read_csv(csv_path)
     if (details.get("Mirror Side") or "None") not in ("None", ""):
@@ -255,7 +255,7 @@ def read(picture_path, photo_path, csv_path):
     if abs(got) > MAX_LENGTH_ERROR:
         raise Problem(f"the length doesn't match the .csv ({got:+.1f}%)")
     photo_at = lambda p: p @ to.T + shift
-    turned = bool(tail_first(length, widths))
+    turned = bool(humpback and tail_first(length, widths))      # the average shape is a humpback's
     if turned:
         line, a, b, widths, off = line[::-1], a[::-1], b[::-1], widths[::-1], off[::-1]
     return {"turned": turned, "line": photo_at(line), "side_a": photo_at(a), "side_b": photo_at(b), "length": length, "widths": widths,

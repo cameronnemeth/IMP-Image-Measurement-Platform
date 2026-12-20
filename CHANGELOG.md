@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.11.1
+
+Only the training scripts changed:
+- Photos in `D:\whale_morphology\model_performance` are never trained on, under any name, size or file type. "Add to training"
+  doesn't add them, and training checks for them once more before it starts
+- Other photos of the same flights, and all of January 19, can only be used for testing
+- `make_checks.bat` sets up the folders model_performance and Morphometrix_comparison
+
+## 0.11.0
+
+- "Add to training..." under the list of photos, on the computer with the training data: choose a folder, and its measured
+  whales are copied into the training data. Photos can be in another folder. It shows what was added and what was left out, and why
+- "Export for training..." on every other computer (and in the settings wheel): puts the measured whales of a folder into one new
+  folder to send, with a folder for each species. Whales with unchecked points are left out
+- A whale that was measured again in the app replaces its older points in the training data
+- Two different photos with the same name, such as from two labs, can both be in the training data
+- Two whales in one photo can both be used for training
+- Help: what to do where foam, spray or a fin hides the edge
+
 ## 0.10.0
 
 - Age class (calf or adult) is under Species, on a colored background, and says where it came from

@@ -16,5 +16,5 @@
 #   core/            the maths and files (no window needed)
 # =============================================================================
 
-__version__ = "0.10.0"          # keep the same as "version" in pyproject.toml
+__version__ = "0.11.1"          # keep the same as "version" in pyproject.toml
 APP_NAME = "whale_morphology"  # placeholder name: change it here

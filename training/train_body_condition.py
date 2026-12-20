@@ -44,6 +44,7 @@ import torchvision
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.dirname(HERE)]
+from held import Held, seen_as  # noqa: E402
 from read_morphometrix import open_image  # noqa: E402
 from whale_morphology.core import edges  # noqa: E402
 
@@ -435,7 +436,9 @@ def main():
     torch.backends.cudnn.benchmark = True
     data, models = os.path.join(a.home, "training_data", a.species), os.path.join(a.home, "models")
     read = lambda part: [Whale(p) for p in sorted(glob.glob(os.path.join(data, part, "*.json")))]
-    whales = read("2_train")
+    whales, held = read("2_train"), Held(os.path.join(a.home, "training_data"))
+    kept = [w for w in whales if (w.name, seen_as(open_image(w.photo))) in held] if held.names else []
+    whales = [w for w in whales if w not in kept]
     if a.hold:
         tests, whales = [w for w in whales if w.day == a.hold], [w for w in whales if w.day != a.hold]
         out = os.path.join(models, f"trial_{a.species}_{time.strftime('%Y%m%d_%H%M')}")
@@ -455,6 +458,8 @@ def main():
     say(f"{os.path.basename(out)}   {time.strftime('%Y-%m-%d %H:%M')}   PyTorch {torch.__version__} on "
         f"{torch.cuda.get_device_name() if device == 'cuda' else 'the processor: this will be very slow'}")
     say(f"Training on {count(whales)}, testing on {count(tests)}" + (f": day {a.hold}, a trial" if a.hold else ""))
+    say(f"{len(held.names)} photos in model_performance: " + (f"NOT trained on {', '.join(w.name for w in kept)}" if kept else
+                                                              "none of them is in the training photos"))
     with ThreadPoolExecutor(min(8, os.cpu_count() or 2)) as pool:
         list(pool.map(lambda w: w.load(), whales))
     say("\nFinding the rostrum and fluke notch")

@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem, QMainWindow, QMenu, QMessageBox, QProgressBar, QPushButton, QSplitter, QTableWidget,
     QTableWidgetItem, QTabWidget, QTextBrowser, QToolButton, QVBoxLayout, QWidget)
 
-from . import APP_NAME, __version__, open_files, preferences, theme
+from . import APP_NAME, __version__, open_files, preferences, theme, training_dialogs
 from .canvas import HINTS, Canvas, tool_for
 from .auto_measure import AutoMeasure
 from .core import compare, files, flight, model, quality, shape, species
@@ -47,10 +47,16 @@ follow. Handles you have placed turn red and are never moved for you. The two on
 else.</li>
 <li><b>Click a white handle</b> that is already right to lock it in. <b>Click a red one</b> to have it guessed again
 from the other red ones.</li>
-<li>Can't see the edge (foam, spray)? <b>Right-click</b> a handle to mark it hidden, or hold <b>Ctrl and drag
+<li><b>Foam, spray or a fin over the edge?</b> First place all the points where you can see the edge. Then do your best to make
+a realistic shape through the rest: whales are streamlined, so the outline is smooth, with no rough edges.</li>
+<li>To record that an edge could not be seen, <b>right-click</b> a handle to mark it hidden, or hold <b>Ctrl and drag
 a box</b> around several. Hidden handles are estimated from the rest of the body and recorded as estimated.</li>
 <li><b>Save and next</b>. If some widths are still guesses, it asks whether you have checked them.</li>
 </ol>
+<h2>Training the model</h2>
+<p><b>Export for training</b> (settings wheel) gathers the measured whales in a folder, and everything inside it, into one new folder
+that you can send. Files belong together when they have the same name, so photos and measurements can be in different folders.
+Whoever keeps the training data uses <b>Add to training</b> on that folder. Whales with unchecked points are left out.</p>
 <h2>Quality check</h2>
 <p>In the <b>Quality check</b> tab, score seven things from 1 (good) to 3 (poor). With that tab open you can just press
 <b>1</b>, <b>2</b> or <b>3</b>, and it moves to the next one. The raw scores go at the bottom of the .m.csv, as <i>NA</i> if you
@@ -271,6 +277,13 @@ class MainWindow(QMainWindow):
         for w in (self.progress, self.bar, self.only):
             lay.addWidget(w)
         lay.addWidget(self.list, 1)
+        keeps = training_dialogs.keeps_training()
+        self.training = QPushButton("Add to training..." if keeps else "Export for training...")
+        self.training.setToolTip("Adds the measured whales in a folder to the training data." if keeps else
+                                 "Gathers the measured whales in a folder into one new folder, to send to whoever trains the model.")
+        self.training.setFocusPolicy(Qt.NoFocus)
+        self.training.clicked.connect(self.add_to_training if keeps else self.export_for_training)
+        lay.addWidget(self.training)
 
         self.hint = QLabel("", objectName="hint")
         self.hint.setWordWrap(True)
@@ -323,6 +336,10 @@ class MainWindow(QMainWindow):
             a.setCheckable(True)
             a.setChecked(preferences.open_in() == name)
             start.addAction(a)
+        menu.addSeparator()
+        if training_dialogs.keeps_training():
+            menu.addAction("Add to training...", self.add_to_training)
+        menu.addAction("Export for training...", self.export_for_training)
         menu.addSeparator()
         menu.addAction("Compare folder with MorphoMetriX...", lambda: self.compare_folder())
         menu.addAction("Compare with another folder...", self.compare_elsewhere)
@@ -998,6 +1015,14 @@ class MainWindow(QMainWindow):
         if folder:
             preferences.put("compare_folder", folder)
             self.compare_folder(folder)
+
+    def add_to_training(self):
+        if self.can_leave():                             # the open whale has to be saved to be added
+            return training_dialogs.add(self)
+
+    def export_for_training(self):
+        if self.can_leave():
+            return training_dialogs.export(self)
 
     def compare_folder(self, other=None):
         """A table of every image in this folder measured both ways."""

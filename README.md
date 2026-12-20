@@ -42,6 +42,17 @@ The app uses the newest model for the species in `D:\whale_morphology\models` (f
 
 If the app says a library is missing, close it and double-click `update.bat`.
 
+## Training data
+
+Files belong together when they have the same name (`photo.jpg`, `photo.whale_morphology`, `photo.m.csv`). They can be in different folders.
+
+- **Add to training...** (under the list of photos) shows on the computer that has `D:\whale_morphology\training_data`. Choose a folder; everything inside it is searched. Nothing in it is changed. Then run `train.bat` whenever you want a new model.
+- **Export for training...** is for everyone else. It makes one folder to send, with a folder for each species in it. **Add to training** can read that folder as it is.
+
+**Never trained on:** every photo in `D:\whale_morphology\model_performance`. Add a photo there, and the model can't learn from it.
+
+Where foam, spray or a fin hides the edge: first place all the points where you can see the edge, then make a smooth, streamlined shape through the rest.
+
 ## Camera settings
 
 Focal length and pixel size are looked up for each image, in its folder and the folders above it:
