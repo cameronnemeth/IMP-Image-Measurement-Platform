@@ -15,7 +15,7 @@ def test_choosing_the_whale():
     mother, calf, escort = whale(0, 0, 1000), whale(100, 300, 450), whale(3000, 0, 1050)
     assert batch.choose([], "calf")[0] is None
     assert batch.choose([mother], "adult")[0] == 0
-    assert batch.choose([mother], "calf")[0] is None                         # the calf was probably not seen
+    assert batch.choose([mother], "calf")[0] == 0                            # the only whale found
     assert batch.choose([mother, calf], "calf")[0] == 1
     assert batch.choose([mother, calf, escort], "Calf")[0] == 1
     assert batch.choose([escort, calf, mother], "mother")[0] == 2             # the large whale nearest the calf

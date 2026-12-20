@@ -63,7 +63,7 @@ class Canvas(QWidget):
         self.show_, self.hidden = dict(drawing.SHOW), False      # parts ticked on; hidden: see set_hidden
         self.pixmaps, self.image, self._gray = [], None, None
         self.scale, self.shift = 1.0, np.zeros(2)
-        self.angle, self._turned = 0.0, False            # turned on screen only (R): the photo and its files never are
+        self.angle, self._turned = 0.0, None             # turned on screen only (R): the photo and its files never are
         self.role = ""                                   # which whale to measure, from the day's sheet
         self.mouse, self.inside = np.zeros(2), False      # where the mouse is, and if it is over the photo
         self.setMouseTracking(True)
@@ -84,7 +84,7 @@ class Canvas(QWidget):
     def show_image(self, image, items):
         self.clear()
         self.image, self.items, self._gray = image, items, None
-        self.angle, self._turned = 0.0, False
+        self.angle, self._turned = 0.0, None             # _turned: the whale's ends when it was last turned by itself
         self.selected = 0 if items else None
         # Smaller copies make zoomed-out views sharp and quick to draw
         self.pixmaps = [QPixmap.fromImage(image)]
@@ -169,13 +169,20 @@ class Canvas(QWidget):
         return -math.degrees(math.atan2(d[1], d[0])) + (180 if self.style_["all"].get("turn") == "Head right" else 0)
 
     def auto_turn(self):
-        """Once the whale's line is there, turns the view by itself, once per
-        photo (Preferences: Turn the whale)."""
-        if self.style_["all"].get("turn", "Off") != "Off" and not self._turned and self.image is not None:
-            angle = self.flat()
-            if angle is not None:
-                self._turned = True
-                self.turn(angle)
+        """Once the whale's line is there, turns the view by itself (Preferences:
+        Turn the whale flat). Again only when another whale is measured, so R
+        can still turn it back."""
+        if self.style_["all"].get("turn", "Off") == "Off" or self.image is None:
+            return
+        ends = self._whale_ends()
+        if ends is None:
+            return
+        if self._turned is not None:
+            length = np.hypot(*(ends[1] - ends[0]))
+            if np.hypot(*(ends - self._turned).T).max() < 0.15 * length:
+                return                                     # the same whale: already turned for it
+        self._turned = ends
+        self.turn(self.flat())
 
     def turn(self, angle=None):
         """Turns the view (R): the whale lies flat. Again: back to how the photo

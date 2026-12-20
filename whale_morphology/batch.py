@@ -4,9 +4,8 @@
 # The model measures every photo in a folder that is not measured yet, and saves
 # the same four files as Save does. Nothing measured before is changed.
 #
-# Which whale? With one whale in the photo, that one, unless the sheet says
-# calf: a calf right beside its mother is often not seen as a whale of its own,
-# so the one found is probably the mother. With two or more, the role in the
+# Which whale? With one whale found in the photo, that one (whatever the sheet
+# says: you see it when you review it). With two or more, the role in the
 # day's photogrammetry sheet decides when it is clear:
 #   calf      the smallest whale, if it is clearly smaller than the others
 #   mother    the large whale nearest to a clearly smaller whale (her calf)
@@ -47,9 +46,7 @@ def choose(found, role):
         return None, "no whale was found"
     group = species.group_for(role or "") or ""
     if len(found) == 1:
-        if group == "calf":                               # usually its mother: a calf right beside her is not seen as another whale
-            return None, "the sheet says calf, but only one whale was found, probably the mother"
-        return 0, "the only whale"
+        return 0, "the only whale"                        # whatever the sheet says: checked when it is reviewed
     size = np.array([np.hypot(*(np.asarray(f[1]) - f[0])) for f in found])
     middle = np.array([np.mean(f, 0) for f in found])
     small = size < SMALLER * size.max()                   # calves

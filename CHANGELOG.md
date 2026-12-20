@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.5
+
+- One whale found: it is measured, whatever the sheet says (in the app and in "Measure a whole folder"). Check it when you review
+
+## 0.12.4
+
+- Turning by itself happens again when another whale is measured (it only turned for the first one)
+
 ## 0.12.3
 
 - "Measure: calf" is only on the photo now, not also above it

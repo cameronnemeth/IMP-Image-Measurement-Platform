@@ -1107,3 +1107,16 @@ def test_the_model_uses_your_line_type():
     from whale_morphology.core import model
     seen = {"line": np.stack([np.linspace(0, 1000, 21), np.full(21, 50.0)], 1), "sure": 0.99}
     assert model.measurement(seen, "TL", 20, "adult", {"name": "x"}, False, "bezier")["line"] == "bezier"
+
+
+def test_turning_again_for_another_whale(win):
+    win.canvas.style_["all"]["turn"] = "Head left"
+    measure(win)
+    assert abs(win.canvas.angle) < 1 or abs(win.canvas.angle - 360) < 1
+    m = win.canvas.items[0]
+    m["points"] = [[300, 200], [600, 400], [900, 600]]     # another whale clicked: a different line
+    win.canvas.auto_turn()
+    assert abs(((win.canvas.angle + 180) % 360) - 180 - (-33.7)) < 1
+    win.canvas.turn()                                     # R: back to the photo as it is
+    win.canvas.auto_turn()                                # the same whale: stays as you left it
+    assert win.canvas.angle == 0
