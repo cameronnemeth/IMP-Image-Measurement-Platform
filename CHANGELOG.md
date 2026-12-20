@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.3
+
+- "Measure: calf" is only on the photo now, not also above it
+
 ## 0.12.2
 
 - The model's points use your line type (Smooth, Bezier or Straight): the last one you chose stays for every photo

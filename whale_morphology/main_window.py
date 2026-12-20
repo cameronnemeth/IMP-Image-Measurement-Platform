@@ -710,7 +710,7 @@ class MainWindow(QMainWindow):
         self.details.show_camera(camera, str((data or {}).get("camera_settings_from", "")))
         self.whale.setText(self._which_whale(camera))
         self.canvas.role = self.whale.text()
-        self.whale.setVisible(bool(self.whale.text()))
+        self.whale.setVisible(False)                         # shown on the photo instead (canvas.role)
         self.canvas.show_image(image, items)
         self.canvas.auto.new_photo()
         self.saved = self._state()
