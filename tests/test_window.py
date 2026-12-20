@@ -1059,3 +1059,31 @@ def test_photos_open_in_the_tool_you_choose(win):
     preferences.put("open_in", "body")
     win._load(win.image_path)
     assert win.canvas.tool == "body" and win.canvas.resting and win.canvas.current()["name"] == "TL"
+
+
+def test_turning_the_view(win):
+    """R turns the view only: clicks still land on the same spot of the photo."""
+    measure(win)
+    m = win.canvas.items[0]
+    before = json.dumps(m)
+    send_key = lambda key: QTest.keyClick(win.canvas, key)
+    win.canvas.zoom(3, win.canvas.to_screen((800, 470)))
+    for _ in range(60):
+        win.canvas._zoom_step()
+    end = np.array(m["points"][-1], float)
+    send_key(Qt.Key_BracketRight)
+    assert win.canvas.angle == 5
+    assert np.allclose(win.canvas.to_image(win.canvas.to_screen(end)), end)
+    send_key(Qt.Key_R)
+    assert win.canvas.angle == 0                      # it was turned: R turns it back
+    win.canvas.turn(30)
+    a, b = (win.canvas.to_screen(p) for p in (m["points"][0], m["points"][-1]))
+    assert abs(np.degrees(np.arctan2(*(b - a)[::-1]))) - 30 < 1
+    drag(win, end, end + (0, 15))                     # dragged on the turned view, moves in the photo
+    assert np.allclose(m["points"][-1], end + (0, 15), atol=1)
+    assert json.dumps(m) != before and win.canvas.grow() > 1
+    win.canvas.role = "Measure: calf"
+    win.canvas.repaint()
+    win.canvas.turn(0)
+    win.canvas.fit()
+    assert win.canvas.grow() == 1

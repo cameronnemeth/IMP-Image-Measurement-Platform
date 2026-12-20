@@ -42,6 +42,17 @@ The app uses the newest model for the species in `D:\whale_morphology\models` (f
 
 If the app says a library is missing, close it and double-click `update.bat`.
 
+## Measuring a whole folder
+
+⚙ → **Measure a whole folder**. The model measures every photo not measured yet. A ring with a red dot in the list means nobody has checked it: open it, check every point, save. Photos where it wasn't sure which whale to take are left for you to click.
+
+## Checking that it works
+
+Double-click `check_results.bat` whenever you like. It reads your hand measurements in `D:\whale_morphology\model_performance\manual_measurements` and writes:
+
+- `Morphometrix_comparison\summary.txt`: this app against MorphoMetriX, on the same photos
+- `model_performance\summary_humpback_N.txt`: the newest model against you, with no help. `all_models.csv` has one line per model
+
 ## Training data
 
 Files belong together when they have the same name (`photo.jpg`, `photo.whale_morphology`, `photo.m.csv`). They can be in different folders.

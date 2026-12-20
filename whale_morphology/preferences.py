@@ -22,13 +22,13 @@ from .core import species
 # hidden edges, which are usually under white foam.
 STYLE = {
     "line": {"color": "#FFFFFF", "thickness": 2.0, "opacity": 100,
-             "shape": "Open circle", "center": "None", "size": 7, "points": "#FFFFFF"},
-    "widths": {"shape": "Open circle", "center": "None", "size": 8, "thickness": 2.0, "opacity": 100,
+             "shape": "Open circle", "center": "None", "center_opacity": 100, "size": 7, "points": "#FFFFFF"},
+    "widths": {"shape": "Open circle", "center": "None", "center_opacity": 100, "size": 8, "thickness": 2.0, "opacity": 100,
                "guess": "#FFFFFF", "placed": "#D01317", "hidden": "#009782",
                "cross": True, "cross_color": "#FFFFFF", "cross_opacity": 45, "contour": False},
     "area": {"color": "#D01317", "thickness": 1.5, "opacity": 100, "shape": "Dot", "size": 3,
              "shade": "#D01317", "shade_opacity": 25},
-    "all": {"outline": True, "labels": True, "label_size": 13},
+    "all": {"outline": True, "labels": True, "label_size": 13, "grow": True},
 }
 
 

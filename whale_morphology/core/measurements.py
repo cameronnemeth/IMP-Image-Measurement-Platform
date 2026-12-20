@@ -161,3 +161,28 @@ def problem(measurements):
         if value(m) <= 0:
             return f"{m['name']} has no size. Delete it or measure it again."
     return ""
+
+
+def full(m):
+    """A measurement plus its results, so the saved file makes sense on its own."""
+    result = {"size_pixels": value(m)}
+    if m["kind"] == "length":
+        result["length_by_line_type"] = lines.all_lengths(m["points"])
+        if m["widths"]:
+            centers, a, b = handles(m)
+            result.update(width_percent=(fractions(m) * 100).round(4).tolist(),
+                          width_pixels=widths(m).tolist(), centers=centers.tolist(),
+                          side_a=a.tolist(), side_b=b.tolist())
+    return {**m, "results": result}
+
+
+def unchecked(data):
+    """True if a saved file has body widths that the model placed and nobody
+    has checked yet. (Guesses you chose to save as guesses don't count.)"""
+    for m in data.get("measurements", []):
+        w = m.get("widths")
+        if w and w.get("state"):
+            body = fractions(m) <= species.tail()
+            if (np.array(w["state"])[:, body] == "model").any():
+                return True
+    return False

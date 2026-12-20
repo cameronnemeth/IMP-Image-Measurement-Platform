@@ -573,9 +573,9 @@ class PreferencesPanel(QWidget):
 
     ROWS = [
         ("Length line", "line", [("Color", "color"), ("Thickness", "thickness"), ("Opacity", "opacity"),
-                                 ("Point shape", "shape"), ("Center mark", "center"), ("Point size", "size"),
+                                 ("Point shape", "shape"), ("Center mark", "center"), ("Center mark opacity", "center_opacity"), ("Point size", "size"),
                                  ("Point color", "points")]),
-        ("Width handles", "widths", [("Shape", "shape"), ("Center mark", "center"), ("Size", "size"), ("Thickness", "thickness"),
+        ("Width handles", "widths", [("Shape", "shape"), ("Center mark", "center"), ("Center mark opacity", "center_opacity"), ("Size", "size"), ("Thickness", "thickness"),
                                      ("Opacity", "opacity"), ("Guessed", "guess"), ("Placed by you", "placed"),
                                      ("Hidden", "hidden"), ("Show cross lines", "cross"),
                                      ("Cross line color", "cross_color"), ("Cross line opacity", "cross_opacity"),
@@ -583,7 +583,7 @@ class PreferencesPanel(QWidget):
         ("Areas", "area", [("Outline color", "color"), ("Thickness", "thickness"), ("Opacity", "opacity"),
                            ("Shading color", "shade"), ("Shading opacity", "shade_opacity"),
                            ("Point shape", "shape"), ("Point size", "size")]),
-        ("Everything", "all", [("Dark edge around lines", "outline"), ("Show names", "labels"),
+        ("Everything", "all", [("Dark edge around lines", "outline"), ("Grow when zoomed in", "grow"), ("Show names", "labels"),
                                ("Name size", "label_size")]),
     ]
 

@@ -105,13 +105,18 @@ def _is_image(base):
 
 
 def status(image):
-    """'' (not measured), 'app' (measured here: can be reopened) or 'csv'
-    (a .csv from MorphoMetriX or elsewhere)."""
+    """'' (not measured), 'app' (measured here: can be reopened), 'unchecked'
+    (measured by the model, or saved with guesses, and nobody checked it yet)
+    or 'csv' (a .csv from MorphoMetriX or elsewhere)."""
     base, points = stem(image), find_points(image)
     if points:
         kept = points_base(points)
         if os.path.isfile(kept + ".m.csv") or os.path.isfile(kept + ".csv"):
-            return "app"
+            from . import measurements
+            try:
+                return "unchecked" if measurements.unchecked(read_points(points)) else "app"
+            except (OSError, ValueError, KeyError, TypeError, IndexError):
+                return "app"
     return "csv" if os.path.isfile(base + ".m.csv") or os.path.isfile(base + ".csv") else ""
 
 

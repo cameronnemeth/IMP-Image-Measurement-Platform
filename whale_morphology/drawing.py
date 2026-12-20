@@ -40,7 +40,7 @@ def _stroke(p, path, color, thickness, outline, dashed=False, edge=2):
         p.drawPath(path)
 
 
-def marker(p, at, shape, r, color, thickness, outline, hollow=False, center="None"):
+def marker(p, at, shape, r, color, thickness, outline, hollow=False, center="None", center_opacity=None):
     if shape == "None" or r <= 0:
         return
     x, y = at
@@ -63,6 +63,9 @@ def marker(p, at, shape, r, color, thickness, outline, hollow=False, center="Non
         p.drawPath(path)
     else:
         _stroke(p, path, color, thickness, outline, dashed=hollow)
+    if center_opacity is not None:
+        color = QColor(color)
+        color.setAlphaF(center_opacity / 100)
     if shape in OPEN and center == "Dot":
         p.setPen(Qt.NoPen)
         p.setBrush(color)
@@ -176,7 +179,8 @@ def draw(p, items, style, place, k=1.0, hover=None, selected=None, fine=False, s
                         state = m["widths"]["state"][side][j]
                         big = 1.35 if on("AB"[side], j) else 1
                         marker(p, q, w["shape"], w["size"] * k * big, _color(w["guess" if state == "model" else state], w["opacity"]),
-                               w["thickness"] * k, outline, hollow=state == "hidden", center=w["center"])
+                               w["thickness"] * k, outline, hollow=state == "hidden", center=w["center"],
+                               center_opacity=w.get("center_opacity"))
             line = place(lines.trace(m["points"], m["line"]))
             p.save()
             if s["shape"] in OPEN and show["points"]:
@@ -187,11 +191,29 @@ def draw(p, items, style, place, k=1.0, hover=None, selected=None, fine=False, s
             for j, q in enumerate(at if show["points"] else ()):
                 big = 1.4 if on("point", j) else 1
                 marker(p, q, s["shape"], s["size"] * k * big, _color(s["points"], s["opacity"]),
-                       s["thickness"] * k, outline, center=s["center"])
+                       s["thickness"] * k, outline, center=s["center"], center_opacity=s.get("center_opacity"))
             corner = at[-1]
         if style["all"]["labels"] and m["name"]:
             kl = max(0.6, ka) if m["kind"] == "area" and fine else k
             _label(p, m["name"], (corner[0] + 12 * kl, corner[1] + 2 * kl), style["all"]["label_size"], kl)
+
+
+def role(p, text, at, middle):
+    """Which whale to measure, on the photo: a dark label that reads on water
+    and foam. It leans toward the middle of the photo, so it stays on it."""
+    f = QFont()
+    f.setPointSizeF(13)
+    f.setBold(True)
+    p.setFont(f)
+    box = QFontMetricsF(f).boundingRect(text).adjusted(-10, -6, 10, 6)
+    x = at[0] - (box.width() if at[0] > middle[0] else 0)
+    y = at[1] - (box.height() if at[1] > middle[1] else 0)
+    rect = QRectF(x, y, box.width(), box.height())
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(0, 60, 51, 215))
+    p.drawRoundedRect(rect, 6, 6)
+    p.setPen(QColor("white"))
+    p.drawText(rect, Qt.AlignCenter, text)
 
 
 def whales(p, found):

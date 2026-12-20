@@ -63,6 +63,8 @@ class Canvas(QWidget):
         self.show_, self.hidden = dict(drawing.SHOW), False      # parts ticked on; hidden: see set_hidden
         self.pixmaps, self.image, self._gray = [], None, None
         self.scale, self.shift = 1.0, np.zeros(2)
+        self.angle = 0.0                                  # turned on screen only (R): the photo and its files never are
+        self.role = ""                                   # which whale to measure, from the day's sheet
         self.mouse, self.inside = np.zeros(2), False      # where the mouse is, and if it is over the photo
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.StrongFocus)
@@ -82,6 +84,7 @@ class Canvas(QWidget):
     def show_image(self, image, items):
         self.clear()
         self.image, self.items, self._gray = image, items, None
+        self.angle = 0.0
         self.selected = 0 if items else None
         # Smaller copies make zoomed-out views sharp and quick to draw
         self.pixmaps = [QPixmap.fromImage(image)]
@@ -121,26 +124,73 @@ class Canvas(QWidget):
         self.tool_done.emit()
 
     # ---- Zoom and move ---------------------------------------------------------
+    def _turn(self, p, back=False):
+        a = math.radians(-self.angle if back else self.angle)
+        c, s = math.cos(a), math.sin(a)
+        p = np.asarray(p, float)
+        return p @ np.array([[c, s], [-s, c]])
+
     def to_screen(self, p):
-        return np.asarray(p, float) * self.scale + self.shift
+        return self._turn(p) * self.scale + self.shift
 
     def to_image(self, p):
-        return (np.asarray(p, float) - self.shift) / self.scale
+        return self._turn((np.asarray(p, float) - self.shift) / self.scale, back=True)
 
     def _size(self):
         return np.array([self.image.width(), self.image.height()], float)
 
+    def _bounds(self):
+        """The turned photo's corners: (smallest x and y, width and height)."""
+        w, h = self._size()
+        corners = self._turn(np.array([[0, 0], [w, 0], [0, h], [w, h]], float))
+        return corners.min(0), corners.max(0) - corners.min(0)
+
     def _fit_scale(self):
-        return float(min(self.width() / self._size()[0], self.height() / self._size()[1]) * 0.98)
+        size = self._bounds()[1]
+        return float(min(self.width() / size[0], self.height() / size[1]) * 0.98)
 
     def fit(self):
         if self.image is None:
             return
         self._zoom.stop()
         self.scale = self._goal = self._fit_scale()
-        self.shift = (np.array([self.width(), self.height()]) - self._size() * self.scale) / 2
+        low, size = self._bounds()
+        self.shift = (np.array([self.width(), self.height()]) - size * self.scale) / 2 - low * self.scale
         self._fitted = True
         self.update()
+
+    def turn(self, angle=None):
+        """Turns the view (R): the whale lies flat, head to the left. Again:
+        back to how the photo is. The spot in the middle stays in the middle."""
+        if self.image is None:
+            return
+        if angle is None:
+            ends = self._whale_ends()
+            if self.angle or ends is None:
+                angle = 0.0
+            else:
+                d = ends[1] - ends[0]
+                angle = -math.degrees(math.atan2(d[1], d[0]))
+        middle = np.array([self.width() / 2, self.height() / 2])
+        spot = self.to_image(middle)
+        self.angle = float(angle) % 360
+        if self._fitted:
+            return self.fit()
+        self.shift = middle - self._turn(spot) * self.scale
+        self._goal = self.scale = max(self.scale, self._fit_scale())
+        self._keep_in_view()
+        self.update()
+
+    def _whale_ends(self):
+        """Rostrum and fluke notch of the whale being measured, if known."""
+        m = self.current() or next((m for m in self.items if m["kind"] == "length"), None)
+        if m is not None and m["kind"] == "length" and len(m["points"]) > 1:
+            return np.array([m["points"][0], m["points"][-1]], float)
+        if self.drawing and len(self.drawing) > 1:
+            return np.array([self.drawing[0], self.drawing[-1]], float)
+        if len(self.marks) == 1:
+            return np.asarray(self.marks[0], float)
+        return None
 
     def zoom(self, factor, at=None):
         """Glides to the new zoom, keeping the spot under the mouse still."""
@@ -158,15 +208,16 @@ class Canvas(QWidget):
             self._zoom.stop()
         spot = self.to_image(self._anchor)
         self.scale = new
-        self.shift = self._anchor - spot * new
+        self.shift = self._anchor - self._turn(spot) * new
         self._keep_in_view()
         self.update()
 
     def _keep_in_view(self):
         """The photo always covers the middle of the window. In a direction
         where all of it fits, it is centered."""
-        view, size = np.array([self.width(), self.height()], float), self._size() * self.scale
-        middle = (view - size) / 2
+        low, size = self._bounds()
+        view, size = np.array([self.width(), self.height()], float), size * self.scale
+        middle = (view - size) / 2 - low * self.scale
         room = np.where(size > view, (size - view) / 2 + view * 0.35, 0)
         self.shift = np.clip(self.shift, middle - room, middle + room)
 
@@ -510,7 +561,7 @@ class Canvas(QWidget):
         if not g["moved"] and np.hypot(*(at - g["from"])) < (1.5 if g["what"] == "item" else DRAG):
             return
         g["moved"] = True
-        step = (at - g["from"]) / self.scale
+        step = self._turn((at - g["from"]) / self.scale, back=True)
         if g["what"] in ("pan", "empty"):
             self._zoom.stop()
             self._goal, self._fitted = self.scale, self._fitted and self.scale == self._fit_scale()
@@ -718,6 +769,10 @@ class Canvas(QWidget):
             self.update()
         elif key in (Qt.Key_Return, Qt.Key_Enter):
             self.finish()
+        elif key == Qt.Key_R and not event.isAutoRepeat() and not event.modifiers() & (Qt.ControlModifier | Qt.AltModifier):
+            self.turn()
+        elif key in (Qt.Key_BracketLeft, Qt.Key_BracketRight) and self.image is not None:
+            self.turn(self.angle + (-5 if key == Qt.Key_BracketLeft else 5) * (0.2 if event.modifiers() & Qt.ShiftModifier else 1))
         elif key == Qt.Key_Escape and self.picking:
             self.auto.cancel()
         elif key == Qt.Key_Escape:
@@ -765,6 +820,22 @@ class Canvas(QWidget):
             return ms.new_area("", points)
         return ms.new_length("", points, "straight" if self.tool == "area" else self.options["line"])
 
+    def grow(self):
+        """Points and handles grow a little as you zoom in, up to twice their size."""
+        if not self.style_["all"].get("grow", True) or self.image is None:
+            return 1.0
+        return float(np.clip((self.scale / self._fit_scale()) ** 0.3, 1, 2))
+
+    def _role_spot(self):
+        """Where the role goes on the photo: the corner furthest from the whales."""
+        w, h = self._size()
+        spots = np.array([[0.04, 0.06], [0.96, 0.06], [0.04, 0.94], [0.96, 0.94], [0.5, 0.06], [0.5, 0.94]]) * (w, h)
+        near = [np.asarray(m["points"], float) for m in self.items if len(m["points"])] + [np.asarray(q, float) for q in self.marks]
+        if not near:
+            return spots[0]
+        near = np.vstack(near)
+        return spots[np.argmax([np.hypot(*(near - s).T).min() for s in spots])]
+
     def paintEvent(self, event):
         p = QPainter(self)
         p.fillRect(self.rect(), QColor(theme.c("image")))
@@ -777,13 +848,19 @@ class Canvas(QWidget):
         real = self.scale * self.devicePixelRatioF()    # true screen pixels per photo pixel
         while level + 1 < len(self.pixmaps) and real * 2 ** (level + 1) <= 1.0:
             level += 1
-        size = self._size() * self.scale
         p.setRenderHint(QPainter.SmoothPixmapTransform, real < 3)            # zoomed in: show true pixels
         pix = self.pixmaps[level]
-        p.drawPixmap(QRectF(*self.shift, *size), pix, QRectF(pix.rect()))
+        p.save()
+        p.translate(*self.shift)
+        p.scale(self.scale, self.scale)
+        p.rotate(self.angle)
+        p.drawPixmap(QRectF(0, 0, *self._size()), pix, QRectF(pix.rect()))
+        p.restore()
         p.setRenderHint(QPainter.Antialiasing)
+        if self.role and self.hidden != "all":
+            drawing.role(p, self.role, self.to_screen(self._role_spot()), self.to_screen(self._size() / 2))
         if self.hidden != "all":
-            drawing.draw(p, self.items, self.style_, self.to_screen, hover=self.hover, selected=self.selected,
+            drawing.draw(p, self.items, self.style_, self.to_screen, k=self.grow(), hover=self.hover, selected=self.selected,
                          show=self.show_, skip=self.selected if self.hidden else None)
         if self.marks:
             drawing.whales(p, [self.to_screen(q) for q in self.marks])
@@ -791,7 +868,7 @@ class Canvas(QWidget):
             drawing.add_mark(p, self.to_screen(self.ghost[0]))
         unfinished = self.preview()
         if unfinished is not None and self.hidden != "all":
-            drawing.draw(p, [unfinished], self.style_, self.to_screen, selected=0)
+            drawing.draw(p, [unfinished], self.style_, self.to_screen, k=self.grow(), selected=0)
         elif self._aiming():                        # before the first click
             s = self.style_["line"]
             color = self.style_["area"]["color"] if self.tool in ("area", "fill") else s["points"]

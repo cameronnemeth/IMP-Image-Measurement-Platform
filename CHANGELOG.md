@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.12.1
+
+- R turns the view so the whale lies flat, head to the left; R again turns it back. [ and ] turn it 5° (with Shift: 1°).
+  Only the view turns: the photo and the saved files stay as they are
+- The role from the day's sheet ("Measure: calf") is also on the photo, in the corner furthest from the whales, so it
+  goes out of view as you zoom in on the whale
+- Points and handles grow a little as you zoom in, up to twice their size (Preferences → Grow when zoomed in)
+- Preferences: "Center mark opacity", for the line points and the width handles
+
+## 0.12.0
+
+- ⚙ → "Measure a whole folder": the model measures every photo of the folder that is not measured yet, and saves the four files
+  beside each. With two or more whales, the sheet's role picks the calf (clearly the smallest) or the mother (the large whale
+  beside the calf). Otherwise, and for a calf when only one whale is found (usually the mother), it leaves the photo for you
+- A ring with a red dot in the list: measured by the model, not checked yet. "Only what is left to do" shows those and the
+  photos still to measure. Saving it after checking makes it a normal measured photo
+- Saving a photo again only replaces its own files from this app without asking. MorphoMetriX files still ask
+- `check_results.bat`: compares the app with MorphoMetriX (Morphometrix_comparison\summary.txt), and the newest model with your
+  hand measurements (model_performance\summary_humpback_N.txt, and all_models.csv for every model)
+
 ## 0.11.1
 
 Only the training scripts changed:

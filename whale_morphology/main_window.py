@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem, QMainWindow, QMenu, QMessageBox, QProgressBar, QPushButton, QSplitter, QTableWidget,
     QTableWidgetItem, QTabWidget, QTextBrowser, QToolButton, QVBoxLayout, QWidget)
 
-from . import APP_NAME, __version__, open_files, preferences, theme, training_dialogs
+from . import APP_NAME, __version__, batch, open_files, preferences, theme, training_dialogs
 from .canvas import HINTS, Canvas, tool_for
 from .auto_measure import AutoMeasure
 from .core import compare, files, flight, model, quality, shape, species
@@ -53,6 +53,15 @@ a realistic shape through the rest: whales are streamlined, so the outline is sm
 a box</b> around several. Hidden handles are estimated from the rest of the body and recorded as estimated.</li>
 <li><b>Save and next</b>. If some widths are still guesses, it asks whether you have checked them.</li>
 </ol>
+<h2>Turning the photo</h2>
+<p>Press <b>R</b> to turn the view so the whale lies flat, head to the left. Press <b>R</b> again to turn it back. <b>[</b> and
+<b>]</b> turn it 5° at a time (with Shift: 1°). Only the view turns: the photo and everything saved stay as they are.</p>
+<h2>Measuring a whole folder</h2>
+<p>⚙ → <b>Measure a whole folder</b>: the model measures every photo of the open folder that is not measured yet, and saves the
+four files beside each one. With two or more whales, the role in the day's photogrammetry sheet picks the calf, or the mother
+beside her calf. Where that isn't clear, the photo is left for you: open it and click the whale.</p>
+<p>A ring with a red dot in the list means the model measured it and nobody has checked it yet. Open it, check every point and
+save it. <b>Only what is left to do</b> shows just those, and the photos still to measure.</p>
 <h2>Training the model</h2>
 <p><b>Export for training</b> (settings wheel) gathers the measured whales in a folder, and everything inside it, into one new folder
 that you can send. Files belong together when they have the same name, so photos and measurements can be in different folders.
@@ -82,6 +91,7 @@ the photo, or holding the middle button, works too</td></tr>
 <tr><td><b>Delete</b></td><td>Remove the point under the mouse, or else the whole selected measurement</td></tr>
 <tr><td><b>Page Up, Page Down</b></td><td>Previous, next image</td></tr>
 <tr><td><b>Ctrl+S, Ctrl+Enter</b></td><td>Save, save and next</td></tr>
+<tr><td><b>R</b></td><td>Turn the view so the whale lies flat. Again: back. <b>[ ]</b>: turn 5° (Shift: 1°)</td></tr>
 <tr><td><b>H</b></td><td>Hide or show the markings (the selected measurement, if there are several), to look underneath. Shift+H: all of them (the saved
 picture always shows everything)</td></tr>
 <tr><td><b>0</b></td><td>Show the whole photo</td></tr>
@@ -114,7 +124,8 @@ guesses on this computer.</p>
 
 def mark_icon(kind):
     """The dot beside each image: filled teal = measured here, ring = measured
-    somewhere else (a .csv exists), empty = not measured."""
+    somewhere else (a .csv exists), ring with a dot = measured by the model and
+    not checked yet, empty = not measured."""
     pix = QPixmap(32, 32)
     pix.fill(Qt.transparent)
     p = QPainter(pix)
@@ -128,8 +139,12 @@ def mark_icon(kind):
         p.drawLine(10, 17, 14, 21)
         p.drawLine(14, 21, 22, 12)
     else:
-        p.setPen(QPen(teal if kind == "csv" else QColor(theme.c("border")), 4))
+        p.setPen(QPen(teal if kind in ("csv", "unchecked") else QColor(theme.c("border")), 4))
         p.drawEllipse(6, 6, 20, 20)
+        if kind == "unchecked":
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(theme.RED))
+            p.drawEllipse(11, 11, 10, 10)
     p.end()
     return QIcon(pix)
 
@@ -257,7 +272,7 @@ class MainWindow(QMainWindow):
         self.list.setTextElideMode(Qt.ElideMiddle)
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.list.itemClicked.connect(lambda item: self.go_to(item.data(Qt.UserRole)))
-        self.only = QCheckBox("Only not measured")
+        self.only = QCheckBox("Only what is left to do")
         self.only.setFocusPolicy(Qt.NoFocus)
         self.only.toggled.connect(self._filter)
         self.progress, self.bar = QLabel(""), QProgressBar()
@@ -336,6 +351,8 @@ class MainWindow(QMainWindow):
             a.setCheckable(True)
             a.setChecked(preferences.open_in() == name)
             start.addAction(a)
+        menu.addSeparator()
+        menu.addAction("Measure a whole folder...", self.measure_folder)
         menu.addSeparator()
         if training_dialogs.keeps_training():
             menu.addAction("Add to training...", self.add_to_training)
@@ -690,6 +707,7 @@ class MainWindow(QMainWindow):
         self.details.show_size(image.width(), image.height())
         self.details.show_camera(camera, str((data or {}).get("camera_settings_from", "")))
         self.whale.setText(self._which_whale(camera))
+        self.canvas.role = self.whale.text()
         self.whale.setVisible(bool(self.whale.text()))
         self.canvas.show_image(image, items)
         self.canvas.auto.new_photo()
@@ -722,15 +740,17 @@ class MainWindow(QMainWindow):
                 self.list.scrollToItem(self.list.item(i))
 
     def _marks(self):
-        icons, done = {k: mark_icon(k) for k in ("", "csv", "app")}, 0
+        icons, done, check = {k: mark_icon(k) for k in ("", "csv", "app", "unchecked")}, 0, 0
         for i in range(self.list.count()):
             item = self.list.item(i)
             status = files.status(item.data(Qt.UserRole))
             item.setIcon(icons[status])
             item.setData(Qt.UserRole + 1, status)
+            item.setToolTip(os.path.basename(item.data(Qt.UserRole)) + ("   (measured by the model: not checked yet)" if status == "unchecked" else ""))
             done += bool(status)
+            check += status == "unchecked"
         n = self.list.count()
-        self.progress.setText(f"{done} of {n} measured" if n else "No folder open")
+        self.progress.setText((f"{done} of {n} measured" + (f", {check} not checked" if check else "")) if n else "No folder open")
         self.bar.setRange(0, max(1, n))
         self.bar.setValue(done)
         self._filter()
@@ -738,7 +758,7 @@ class MainWindow(QMainWindow):
     def _filter(self):
         for i in range(self.list.count()):
             item = self.list.item(i)
-            item.setHidden(self.only.isChecked() and bool(item.data(Qt.UserRole + 1))
+            item.setHidden(self.only.isChecked() and item.data(Qt.UserRole + 1) not in ("", "unchecked")
                            and item.data(Qt.UserRole) != self.image_path)
 
     # ---- Saving --------------------------------------------------------------------------------
@@ -883,6 +903,9 @@ class MainWindow(QMainWindow):
                 return False
         base, moved = self.base, []
         found = files.existing(base)
+        own = files.output_paths(base)
+        if found and os.path.isfile(own["points"]) and {os.path.normcase(f) for f in found} <= {os.path.normcase(f) for f in own.values()}:
+            found = []                                     # only this app's own files of this photo: just updated
         if found:
             choice = self._ask_replace(found)
             if choice == "cancel":
@@ -938,21 +961,7 @@ class MainWindow(QMainWindow):
             "details": details, "camera_settings_from": self.details.settings_from(),
             "quality": self.quality.scores,
             "species": {"id": species.now["id"], "name": species.now["name"]},
-            "measurements": [self._full(m) for m in items]}, indent=1)
-
-    @staticmethod
-    def _full(m):
-        """A measurement plus its results, so the file makes sense on its own."""
-        from .core import lines
-        result = {"size_pixels": ms.value(m)}
-        if m["kind"] == "length":
-            result["length_by_line_type"] = lines.all_lengths(m["points"])
-            if m["widths"]:
-                centers, a, b = ms.handles(m)
-                result.update(width_percent=(ms.fractions(m) * 100).round(4).tolist(),
-                              width_pixels=ms.widths(m).tolist(), centers=centers.tolist(),
-                              side_a=a.tolist(), side_b=b.tolist())
-        return {**m, "results": result}
+            "measurements": [ms.full(m) for m in items]}, indent=1)
 
     def _learn(self, items):
         for m in items:
@@ -1015,6 +1024,20 @@ class MainWindow(QMainWindow):
         if folder:
             preferences.put("compare_folder", folder)
             self.compare_folder(folder)
+
+    def measure_folder(self, folder=None):
+        """The model measures every photo in the folder that is not measured yet."""
+        if not self.can_leave():
+            return None
+        folder = folder or (os.path.dirname(self.image_path) if self.image_path else "") or QFileDialog.getExistingDirectory(
+            self, "Choose the folder of photos to measure", preferences.get("folder", ""))
+        if not folder:
+            return None
+        results = batch.run(self, folder)
+        if results is not None:
+            self.load_folder(folder)
+            self.only.setChecked(any(r["status"] != "measured" for r in results.values()))
+        return results
 
     def add_to_training(self):
         if self.can_leave():                             # the open whale has to be saved to be added
