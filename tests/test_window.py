@@ -1087,3 +1087,23 @@ def test_turning_the_view(win):
     win.canvas.turn(0)
     win.canvas.fit()
     assert win.canvas.grow() == 1
+
+
+def test_turning_by_itself_and_grabbing_the_edge(win):
+    win.canvas.style_["all"]["turn"] = "Head right"
+    measure(win)                                      # a flat whale, head on the left: turned around
+    assert abs(win.canvas.angle - 180) < 1
+    win.canvas.turn(0)
+    assert win.save()
+    win._load(win.image_path)                          # opened again: turned again, by itself
+    assert abs(win.canvas.angle - 180) < 1
+    win.canvas.style_["all"]["turn"] = "Off"
+    win.canvas.turn(0)
+    end = win.canvas.to_screen(win.canvas.items[0]["points"][-1])
+    assert win.canvas._find(end + (win.canvas.style_["line"]["size"] + 3, 0))[1] == "point"     # on the circle's edge
+
+
+def test_the_model_uses_your_line_type():
+    from whale_morphology.core import model
+    seen = {"line": np.stack([np.linspace(0, 1000, 21), np.full(21, 50.0)], 1), "sure": 0.99}
+    assert model.measurement(seen, "TL", 20, "adult", {"name": "x"}, False, "bezier")["line"] == "bezier"

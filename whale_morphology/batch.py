@@ -114,7 +114,7 @@ def measure(path, about, click=None, base=None, style=None):
     if seen is None:
         return {"status": "none", "why": "no whale was found there", "found": found, "role": role}
     group = species.group_for(os.path.basename(path)) or species.group_for(role) or species.group_ids()[0]
-    m = model.measurement(seen, "TL", 20, group, about)
+    m = model.measurement(seen, "TL", 20, group, about, line=preferences.get("line", "smooth"))
     details = preferences.details()
     if camera:
         details.update(focal=camera["focal"], pixel=camera["pixel"])

@@ -15,7 +15,8 @@ from .core import measurements as ms
 
 SHOW = {"lines": True, "points": True, "shading": True}      # everything
 SHAPES = ["Open circle", "Target", "Dot", "Cross", "Square", "Diamond", "None"]
-CENTERS = ["None", "Dot", "Cross"]       # what marks the exact spot inside an open shape
+CENTERS = ["None", "Dot", "Cross"]
+TURNS = ["Off", "Head left", "Head right"]        # turning the whale flat by itself       # what marks the exact spot inside an open shape
 OPEN = ("Open circle", "Target", "Square", "Diamond")
 DARK = QColor(0, 25, 22)
 

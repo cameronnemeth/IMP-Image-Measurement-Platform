@@ -155,7 +155,8 @@ class AutoMeasure(QObject):
         if old and self.seen is not None and model.same_whale(seen, self.seen):
             self._show("")
             return self.said.emit("That is the whale already measured. " + self._advice(old))
-        m = model.measurement(seen, old["name"] if old else c.namer(c.tool), o["segments"], o["group"], self.about, with_widths)
+        m = model.measurement(seen, old["name"] if old else c.namer(c.tool), o["segments"], o["group"], self.about, with_widths,
+                              o["line"])
         self.seen, self.tried = seen, True
         self._show("")
         c.put(m, old)

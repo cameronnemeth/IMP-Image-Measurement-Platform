@@ -108,7 +108,7 @@ def preference(canvas, owner, part, key):
         w.chosen.connect(put)
     elif isinstance(value, str):
         w = Combo()
-        w.addItems(drawing.CENTERS if key == "center" else drawing.SHAPES)
+        w.addItems(drawing.CENTERS if key == "center" else drawing.TURNS if key == "turn" else drawing.SHAPES)
         w.setCurrentText(value)
         w.currentTextChanged.connect(put)
     elif "opacity" in key:
@@ -583,7 +583,7 @@ class PreferencesPanel(QWidget):
         ("Areas", "area", [("Outline color", "color"), ("Thickness", "thickness"), ("Opacity", "opacity"),
                            ("Shading color", "shade"), ("Shading opacity", "shade_opacity"),
                            ("Point shape", "shape"), ("Point size", "size")]),
-        ("Everything", "all", [("Dark edge around lines", "outline"), ("Grow when zoomed in", "grow"), ("Show names", "labels"),
+        ("Everything", "all", [("Dark edge around lines", "outline"), ("Grow when zoomed in", "grow"), ("Turn the whale flat", "turn"), ("Show names", "labels"),
                                ("Name size", "label_size")]),
     ]
 

@@ -63,7 +63,7 @@ class Canvas(QWidget):
         self.show_, self.hidden = dict(drawing.SHOW), False      # parts ticked on; hidden: see set_hidden
         self.pixmaps, self.image, self._gray = [], None, None
         self.scale, self.shift = 1.0, np.zeros(2)
-        self.angle = 0.0                                  # turned on screen only (R): the photo and its files never are
+        self.angle, self._turned = 0.0, False            # turned on screen only (R): the photo and its files never are
         self.role = ""                                   # which whale to measure, from the day's sheet
         self.mouse, self.inside = np.zeros(2), False      # where the mouse is, and if it is over the photo
         self.setMouseTracking(True)
@@ -84,7 +84,7 @@ class Canvas(QWidget):
     def show_image(self, image, items):
         self.clear()
         self.image, self.items, self._gray = image, items, None
-        self.angle = 0.0
+        self.angle, self._turned = 0.0, False
         self.selected = 0 if items else None
         # Smaller copies make zoomed-out views sharp and quick to draw
         self.pixmaps = [QPixmap.fromImage(image)]
@@ -159,18 +159,32 @@ class Canvas(QWidget):
         self._fitted = True
         self.update()
 
+    def flat(self):
+        """The turn that lays the whale flat, head left or right as set in
+        Preferences (left if turning by itself is off). None if no whale yet."""
+        ends = self._whale_ends()
+        if ends is None:
+            return None
+        d = ends[1] - ends[0]
+        return -math.degrees(math.atan2(d[1], d[0])) + (180 if self.style_["all"].get("turn") == "Head right" else 0)
+
+    def auto_turn(self):
+        """Once the whale's line is there, turns the view by itself, once per
+        photo (Preferences: Turn the whale)."""
+        if self.style_["all"].get("turn", "Off") != "Off" and not self._turned and self.image is not None:
+            angle = self.flat()
+            if angle is not None:
+                self._turned = True
+                self.turn(angle)
+
     def turn(self, angle=None):
-        """Turns the view (R): the whale lies flat, head to the left. Again:
-        back to how the photo is. The spot in the middle stays in the middle."""
+        """Turns the view (R): the whale lies flat. Again: back to how the photo
+        is. The spot in the middle stays in the middle."""
         if self.image is None:
             return
         if angle is None:
-            ends = self._whale_ends()
-            if self.angle or ends is None:
-                angle = 0.0
-            else:
-                d = ends[1] - ends[0]
-                angle = -math.degrees(math.atan2(d[1], d[0]))
+            flat = self.flat()
+            angle = 0.0 if self.angle or flat is None else flat
         middle = np.array([self.width() / 2, self.height() / 2])
         spot = self.to_image(middle)
         self.angle = float(angle) % 360
@@ -427,7 +441,7 @@ class Canvas(QWidget):
         """(item number, part, index): part is point, A or B. None if nothing."""
         if self.hidden == "all" or not self.show_["points"]:
             return None                            # can't be seen, so can't be moved by accident
-        best, found = REACH, None
+        best, found = self._reach(), None
 
         def look(points, i, part):
             nonlocal best, found
@@ -450,6 +464,12 @@ class Canvas(QWidget):
             if found and i == self.selected:
                 break                              # the selected one goes first
         return found
+
+    def _reach(self):
+        """How close the mouse must be to grab a point: anywhere on its circle,
+        and a little around it."""
+        s, w, k = self.style_["line"], self.style_["widths"], self.grow()
+        return max(REACH, max(s["size"], w["size"]) * k + max(s["thickness"], w["thickness"]) * k + 5)
 
     def _near_drawing(self, at):
         if not self.drawing:

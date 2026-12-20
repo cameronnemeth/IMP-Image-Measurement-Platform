@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.2
+
+- The model's points use your line type (Smooth, Bezier or Straight): the last one you chose stays for every photo
+- Preferences → "Turn the whale flat": Head left or Head right turns the view by itself once the whale's line is there.
+  R still turns it by hand, and back
+- Points and handles can be grabbed anywhere on their circle, and a little around it
+
 ## 0.12.1
 
 - R turns the view so the whale lies flat, head to the left; R again turns it back. [ and ] turn it 5° (with Shift: 1°).

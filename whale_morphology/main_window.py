@@ -54,7 +54,8 @@ a box</b> around several. Hidden handles are estimated from the rest of the body
 <li><b>Save and next</b>. If some widths are still guesses, it asks whether you have checked them.</li>
 </ol>
 <h2>Turning the photo</h2>
-<p>Press <b>R</b> to turn the view so the whale lies flat, head to the left. Press <b>R</b> again to turn it back. <b>[</b> and
+<p>Preferences → <b>Turn the whale flat</b> (Head left or Head right) turns the view by itself as soon as the whale's line is
+there. Or press <b>R</b> to turn the view so the whale lies flat. Press <b>R</b> again to turn it back. <b>[</b> and
 <b>]</b> turn it 5° at a time (with Shift: 1°). Only the view turns: the photo and everything saved stay as they are.</p>
 <h2>Measuring a whole folder</h2>
 <p>⚙ → <b>Measure a whole folder</b>: the model measures every photo of the open folder that is not measured yet, and saves the
@@ -174,6 +175,7 @@ class MainWindow(QMainWindow):
         self.canvas.auto = AutoMeasure(self.canvas)
         self.canvas.auto.said.connect(self._hint)
         self.canvas.tool_done.connect(lambda: self.choose_tool(self.canvas.tool, True))
+        self.canvas.tool_done.connect(self.canvas.auto_turn)
         self.canvas.switch.connect(lambda tool: self.choose_tool(tool, True))
         self.details.changed.connect(self._changed)
         self.quality.changed.connect(self._changed)
@@ -723,6 +725,7 @@ class MainWindow(QMainWindow):
             self.choose_tool(tool)
         self._changed()
         self._hint(note)
+        self.canvas.auto_turn()                              # measured before: turned at once
         self.canvas.setFocus()
 
     @staticmethod

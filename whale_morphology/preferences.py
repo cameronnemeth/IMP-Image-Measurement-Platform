@@ -28,7 +28,7 @@ STYLE = {
                "cross": True, "cross_color": "#FFFFFF", "cross_opacity": 45, "contour": False},
     "area": {"color": "#D01317", "thickness": 1.5, "opacity": 100, "shape": "Dot", "size": 3,
              "shade": "#D01317", "shade_opacity": 25},
-    "all": {"outline": True, "labels": True, "label_size": 13, "grow": True},
+    "all": {"outline": True, "labels": True, "label_size": 13, "grow": True, "turn": "Off"},
 }
 
 

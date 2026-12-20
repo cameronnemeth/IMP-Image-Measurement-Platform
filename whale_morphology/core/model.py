@@ -230,9 +230,10 @@ def fits(m, seen):
     return np.hypot(*(ends - seen["line"][[0, -1]]).T).max() < 0.1 * ms.value(m)
 
 
-def measurement(seen, name, segments, group, about, with_widths=True):
-    """A length, as if drawn by hand, from what look() found."""
-    m = ms.new_length(name, _few_points(seen["line"]))
+def measurement(seen, name, segments, group, about, with_widths=True, line="smooth"):
+    """A length, as if drawn by hand, from what look() found. line: the line
+    type you use (smooth, bezier or straight)."""
+    m = ms.new_length(name, _few_points(seen["line"]), line)
     m["model"] = {"name": about["name"], "sure": round(seen["sure"], 3), "strays": 0, "points": [list(p) for p in m["points"]]}
     if with_widths:
         add_widths(m, seen, segments, group, about)
