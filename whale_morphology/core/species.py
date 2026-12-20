@@ -27,6 +27,7 @@ import re
 
 HUMPBACK = "humpback"
 NEW_COUNTS_AS = 10
+_DRAFT = ["sharp", "slightly blurry", "too blurry to see the edges"]     # first wording, before Table S1 was used
 _built_in = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "resources",
                          "species_humpback.json")
 folder = None                # where your own profiles are (set when the app starts)
@@ -59,6 +60,9 @@ def every():
             if name.lower().endswith(".json"):
                 try:
                     d = _read(os.path.join(folder, name))
+                    if d["quality"][0]["scores"] == _DRAFT:            # made before 0.8.0
+                        d["quality"] = copy.deepcopy(found[HUMPBACK]["quality"])
+                        d["quality_source"] = found[HUMPBACK]["quality_source"]
                     found.setdefault(d["id"], d)
                 except (OSError, ValueError, KeyError, TypeError, AttributeError):
                     pass

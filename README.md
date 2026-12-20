@@ -34,6 +34,14 @@ It always asks before replacing an existing `.csv`. Files from MorphoMetriX are 
 
 In the points file, each width handle is `guess` (placed by the app), `placed` (by you) or `hidden` (edge not visible, so estimated).
 
+## Measuring automatically
+
+Choose **Body condition** (or **Length**): the app finds the whale and places the body line and the widths. If it sees two or more whales, click the one you want. Wrong whale? Click the right one before changing anything. Press Esc to draw it by hand. Then check the points, drag any that are off, and save.
+
+The app uses the newest model for the species in `D:\whale_morphology\models` (folders such as `humpback_1`, made by `train.bat`). Models are too large for GitHub, so they are not in this repository. Without a model, you measure by hand.
+
+If the app says a library is missing, close it and double-click `update.bat`.
+
 ## Camera settings
 
 Focal length and pixel size are looked up for each image, in its folder and the folders above it:

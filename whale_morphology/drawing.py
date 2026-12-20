@@ -175,7 +175,7 @@ def draw(p, items, style, place, k=1.0, hover=None, selected=None, fine=False, s
                     for side, q in enumerate((a[j], b[j])):
                         state = m["widths"]["state"][side][j]
                         big = 1.35 if on("AB"[side], j) else 1
-                        marker(p, q, w["shape"], w["size"] * k * big, _color(w[state], w["opacity"]),
+                        marker(p, q, w["shape"], w["size"] * k * big, _color(w["guess" if state == "model" else state], w["opacity"]),
                                w["thickness"] * k, outline, hollow=state == "hidden", center=w["center"])
             line = place(lines.trace(m["points"], m["line"]))
             p.save()
@@ -192,3 +192,12 @@ def draw(p, items, style, place, k=1.0, hover=None, selected=None, fine=False, s
         if style["all"]["labels"] and m["name"]:
             kl = max(0.6, ka) if m["kind"] == "area" and fine else k
             _label(p, m["name"], (corner[0] + 12 * kl, corner[1] + 2 * kl), style["all"]["label_size"], kl)
+
+
+def whales(p, found):
+    """Marks the whales you can choose from: (rostrum, notch) of each."""
+    for a, b in found:
+        size = float(np.hypot(*(b - a)))
+        for width, color in ((0.34 * size, QColor(0, 150, 130, 70)), (3, QColor(255, 255, 255, 230))):
+            p.setPen(QPen(color, width, Qt.SolidLine, Qt.RoundCap))
+            p.drawLine(QPointF(*a), QPointF(*b))

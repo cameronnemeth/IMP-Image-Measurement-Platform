@@ -19,7 +19,8 @@ from PySide6.QtWidgets import (
 
 from . import APP_NAME, __version__, open_files, preferences, theme
 from .canvas import HINTS, Canvas
-from .core import compare, files, flight, quality, shape, species
+from .auto_measure import AutoMeasure
+from .core import compare, files, flight, model, quality, shape, species
 from .core import measurements as ms
 from .panels import ImageBar, MeasurePanel, PreferencesPanel, menu_button
 from .quality_panel import QualityPanel
@@ -30,6 +31,12 @@ TOOLS = [("edit", "Edit", "V"), ("length", "Length", "L"), ("body", "Body condit
 NAMES = {"length": ["TL"], "body": ["TL"], "area": ["Left", "Right"], "fill": ["Left", "Right"]}
 
 HELP = """
+<h2>Measuring automatically</h2>
+<p>In <b>Body condition</b> (or <b>Length</b>), the app finds the whale and places the line and the widths. If there are two or
+more whales, click the one you want. If it measured the wrong whale, click the right one before changing anything. To draw it
+yourself, press <b>Esc</b>. The points are white until you have checked them: drag any that are off, click a white one to lock
+it in, or save and choose <b>Mark as checked</b>. The app can be wrong, most often near the tail, under foam, and where a
+pectoral fin hides the edge.</p>
 <h2>Body condition</h2>
 <ol>
 <li>Press <b>B</b>. Click the tip of the rostrum, the blowhole and the dorsal fin, then <b>double-click</b>
@@ -80,7 +87,7 @@ three lengths, and the saved points file records all three.</p>
 <h2>Drones</h2>
 <p>Under the photo, the <b>Drone</b> menu fills in the focal length and pixel size. When the day's sheet is found, it is set for
 you. To add yours, type its settings, then choose <b>Save these settings as a new drone</b>. The <i>usual</i> one is used for
-photos where nothing is found.</p>
+photos where nothing is found. If a day has a sheet, the app asks before saving settings that don't match it.</p>
 <h2>Other species</h2>
 <p>The menu at the top left → <b>New species</b> copies the humpback settings, and you change what is different. Its widths start
 from the humpback shape, then quickly learn from the animals you measure. Each saved file remembers its species. To share one,
@@ -143,6 +150,8 @@ class MainWindow(QMainWindow):
         self.canvas.changed.connect(self._changed)
         self.canvas.moving.connect(self._title)
         self.canvas.message.connect(self._hint)
+        self.canvas.auto = AutoMeasure(self.canvas)
+        self.canvas.auto.said.connect(self._hint)
         self.canvas.tool_done.connect(lambda: self.choose_tool("edit"))
         self.details.changed.connect(self._changed)
         self.quality.changed.connect(self._changed)
@@ -413,8 +422,16 @@ class MainWindow(QMainWindow):
         self._tool_icons()
         self._show_name()
         self._hint("")
+        if tool in ("length", "body"):
+            self.canvas.auto.start(tool)
+        else:
+            self.canvas.auto.stop()
 
     def _hint(self, text):
+        if not text and self.canvas.auto.text:
+            text = self.canvas.auto.text
+        if not text and self.canvas.tool == "body" and model.why_not(preferences.model_folders()) == "no library":
+            text = "To have whales measured automatically, close the app and double-click update.bat.  " + species.how_to_click()
         self.hint.setText(text or (species.how_to_click() + " " if self.canvas.tool == "body" else "") +
                           HINTS[self.canvas.tool])
 
@@ -505,6 +522,14 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "No images", "There are no images to measure in this folder.\n\n"
                                     "(Pictures ending in -measurements and Mavic images ending in _distorted are left out.)")
             return
+        if flight.is_aerial_id(start or paths[0]):
+            day = os.path.dirname(os.path.abspath(folder))
+            measure = next((p for p in (os.path.join(day, "measurement_files"), day) if os.path.isdir(p) and files.list_images(p)), None)
+            answer = self._ask_aerial_id(measure)
+            if answer == "measure":
+                return self.load_folder(measure)
+            if answer == "cancel":
+                return
         preferences.put("folder", folder)
         self.list.clear()
         for path in paths:
@@ -600,6 +625,7 @@ class MainWindow(QMainWindow):
         self.whale.setText(self._which_whale(camera))
         self.whale.setVisible(bool(self.whale.text()))
         self.canvas.show_image(image, items)
+        self.canvas.auto.new_photo()
         self.saved = self._state()
         self.measure.refresh()
         self._select_row()
@@ -690,6 +716,44 @@ class MainWindow(QMainWindow):
         box.exec()
         return {checked: "checked", guesses: "guesses"}.get(box.clickedButton(), "back")
 
+    def _ask_aerial_id(self, measure):
+        """'measure' (go to those photos), 'open' or 'cancel'."""
+        box = QMessageBox(QMessageBox.Warning, "These are aerial ID photos",
+                          "This is the aerial_ID folder. Its photos are headshots, not the ones to measure.", parent=self)
+        box.setInformativeText("They have the same names as the photos to measure, so they are easy to mix up.")
+        go = box.addButton(f"Open {os.path.basename(measure)}", QMessageBox.AcceptRole) if measure else None
+        anyway = box.addButton("Open these anyway", QMessageBox.DestructiveRole)
+        cancel = box.addButton(QMessageBox.Cancel)
+        box.setDefaultButton(go or cancel)
+        box.setEscapeButton(cancel)
+        box.exec()
+        clicked = box.clickedButton()
+        return "measure" if go and clicked is go else "open" if clicked is anyway else "cancel"
+
+    def _ask_settings(self, sheet):
+        """Before saving, if the camera settings are not the ones in the day's
+        files: 'use' (theirs), 'save' (as they are) or 'back'."""
+        now, camera = self.details.get(), self.details.camera
+        mine = f"{now['focal']:g} mm and {now['pixel']:g} mm"
+        if camera:
+            box = QMessageBox(QMessageBox.Warning, "Camera settings don't match",
+                              "The camera settings are not the ones for this photo.", parent=self)
+            theirs = f"{camera['focal']:g} mm and {camera['pixel']:g} mm"
+            box.setInformativeText(f"{camera['source']} says: {theirs}\n({camera['camera']})\n\nYou have: {mine}")
+            use = box.addButton(f"Use {camera['focal']:g} and {camera['pixel']:g}", QMessageBox.AcceptRole)
+        else:
+            box = QMessageBox(QMessageBox.Warning, "Camera settings not checked",
+                              f"This photo's settings were not found in {sheet}.", parent=self)
+            box.setInformativeText(f"You have: {mine}\n\nSave only if you are sure they are right for this photo.")
+            use = None
+        save = box.addButton(f"Save with {now['focal']:g} and {now['pixel']:g}", QMessageBox.DestructiveRole)
+        back = box.addButton(QMessageBox.Cancel)
+        box.setDefaultButton(use or back)
+        box.setEscapeButton(back)
+        box.exec()
+        clicked = box.clickedButton()
+        return "use" if use and clicked is use else "save" if clicked is save else "back"
+
     def _ask_quality(self, n):
         """'check' (go there first), 'save' (without it) or 'back'."""
         box = QMessageBox(QMessageBox.Question, "Quality check not finished",
@@ -722,6 +786,14 @@ class MainWindow(QMainWindow):
                 and os.path.isfile(files.output_paths(self.base)["csv"]):
             self._hint("Already saved.")
             return True
+        sheet = flight.sheet(self.image_path)
+        self.details.look_again(flight.find(self.image_path))       # the sheet may be newer than this photo
+        if self.details.differs() or (sheet and not self.details.camera):
+            answer = self._ask_settings(sheet)
+            if answer == "back":
+                return False
+            if answer == "use":
+                self.details.use_expected()
         if not self.quality.done() and any(m["kind"] == "length" for m in items):     # not for blowholes alone
             answer = self._ask_quality(quality.scored(self.quality.scores))
             if answer == "check":
@@ -814,7 +886,7 @@ class MainWindow(QMainWindow):
         for m in items:
             w = m.get("widths")
             if m["name"].upper() == "TL" and w and w["segments"] == 20 \
-                    and ms.placed_on_body(m) >= shape.MIN_PLACED:
+                    and ms.placed_on_body(m) >= shape.MIN_PLACED and not m.get("model"):
                 try:
                     self.shape.learn(os.path.normcase(self.image_path), w["group"], ms.widths(m) / ms.value(m))
                 except OSError:
@@ -941,6 +1013,7 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event):
         if self.can_leave():
             preferences.set_window_geometry(self.saveGeometry())
+            self.canvas.auto.close()
             event.accept()
         else:
             event.ignore()

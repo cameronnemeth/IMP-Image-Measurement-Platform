@@ -52,6 +52,11 @@ def usual_drone():
     return next((d for d in every if d[0] == get("usual_drone", "")), every[0])
 
 
+def model_folders():
+    """Where trained models may be: your own choice, and the training folder."""
+    return [get("models_folder", ""), r"D:\whale_morphology\models"]
+
+
 def details():
     """What the bar under a photo starts with."""
     _, focal, pixel = usual_drone()

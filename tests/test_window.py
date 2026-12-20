@@ -45,6 +45,7 @@ def win(tmp_path, monkeypatch):
         monkeypatch.setattr(QMessageBox, kind, lambda *a, k=kind: pytest.fail(f"{k}: {a[1:3]}"))
     w._ask_guesses = lambda n, total: "guesses"
     w._ask_quality = lambda n: "save"
+    w._ask_settings = lambda sheet: pytest.fail("asked about the camera settings")
     yield w
     w.saved = w._state()
     w.canvas.drawing = None
@@ -593,6 +594,7 @@ def test_camera_settings_are_always_in_view(win):
     with open(os.path.join(os.path.dirname(win.image_path), "day_photogrammetry_sheet.csv"), "w") as f:
         f.write("filename,pixel_dimension,native_focal_length_mm,camera,format_setting,role,which_whale_measure\n"
                 "whale_1,0.00878,24,Astro,SI-APSC-OFF,mother,NA\n")
+    win._ask_settings = lambda sheet: "save"                       # the sheet turned up while it was open
     assert win.save()
     win._load(win.image_path)
     assert bar.use.text() == "Use 24 and 0.00878"                  # the sheet turned up later
@@ -758,3 +760,243 @@ def test_quality_definitions_and_photos(win):
     q.set({"quality_focus": 1, "quality_roll": 1, "quality_arch": 1, "quality_pitch": 1, "quality_length": 1,
            "quality_width": 1})                                    # saved before there were seven
     assert shown() == ["quality_straightness"] and not q.done()
+
+
+SHEET = "filename,video_time_code,camera,format_setting,native_focal_length_mm,pixel_dimension,role,which_whale_measure\n"
+
+
+def test_settings_are_checked_against_the_sheet(win, tmp_path):
+    asked = []
+
+    def answer(with_):
+        win._ask_settings = lambda sheet: asked.append(sheet) or with_
+    (tmp_path / "20260113_photogrammetry_sheet.csv").write_text(
+        SHEET + "whale_1,20260113_01_01_00_34,Astro,SI-APSC-OFF,24,0.00878,mother,mother\n")      # in the day folder
+    bar = win.details
+    win._load(win.image_path)
+    assert (bar.focal.value(), bar.pixel.value()) == (24, 0.00878)
+    measure(win)
+    assert win.save()                                              # right: nothing is asked
+    bar._choose(24, 0.00575)
+    answer("back")
+    assert not win.save() and asked == ["20260113_photogrammetry_sheet.csv"]
+    win._ask_replace = lambda found: "replace"
+    answer("use")
+    win.details.notes.setText("x")
+    assert win.save() and bar.pixel.value() == 0.00878
+    with open(win.base + ".m.csv") as f:
+        assert "Pixel Dimension,0.00878" in f.read()
+    win.step(1)                                                    # a photo that is not in the sheet
+    measure(win)
+    answer("back")
+    assert not win.save() and len(asked) == 3
+    answer("save")
+    assert win.save()
+
+
+def test_aerial_id_folder(win, tmp_path):
+    import shutil
+    shutil.copytree(tmp_path / "photos", tmp_path / "aerial_ID")
+    win._ask_aerial_id = lambda measure: pytest.fail("no sheet, so nothing to warn about")
+    win.load_folder(str(tmp_path / "aerial_ID"))
+    (tmp_path / "20260113_photogrammetry_sheet.csv").write_text(SHEET)
+    os.rename(tmp_path / "photos", tmp_path / "measurement_files")
+    win.saved = win._state()
+    for answer, where in (("cancel", "aerial_ID"), ("measure", "measurement_files"), ("open", "aerial_ID")):
+        win._ask_aerial_id = lambda measure: answer
+        win.load_folder(str(tmp_path / "aerial_ID"))
+        assert os.path.basename(os.path.dirname(win.image_path)) == where
+
+
+def test_the_new_questions(win):
+    """The real boxes: each button gives its own answer."""
+    from PySide6.QtWidgets import QPushButton
+
+    def press(start, ask):
+        def now():
+            box = QApplication.activeModalWidget()
+            next(b for b in box.findChildren(QPushButton) if b.text().replace("&", "").startswith(start)).click()
+        QTimer.singleShot(50, now)
+        return ask()
+    settings = lambda: main_window.MainWindow._ask_settings(win, "day_sheet.csv")
+    assert press("Save with 24", settings) == "save" and press("Cancel", settings) == "back"
+    win.details.camera = {"focal": 24.0, "pixel": 0.00878, "source": "day_sheet.csv", "camera": "Astro"}
+    assert press("Use 24 and 0.00878", settings) == "use" and press("Save with", settings) == "save"
+    folder = lambda: win._ask_aerial_id("/day/measurement_files")
+    assert press("Open measurement_files", folder) == "measure" and press("Open these", folder) == "open"
+    assert press("Cancel", lambda: win._ask_aerial_id(None)) == "cancel"
+
+
+class PretendModel:
+    """Knows the drawn whales: ellipses 0.18 as wide as long, rostrum on the left."""
+    whales = [((300, 470), (1300, 470)), ((200, 750), (600, 750))]
+
+    def __init__(self, part):
+        self.part = part
+
+    def run(self, _, inputs):
+        n, _, h, w = inputs["image"].shape
+        if self.part == "find":
+            s = min(w / 1600, h / 900)
+            spot = inputs["image"][0, 3]
+            y, x = np.unravel_index(spot.argmax(), spot.shape)
+            ends = [np.array(q) * s + [(w - 1600 * s) / 2, (h - 900 * s) / 2] for q in self.whales]
+            near = min(ends, key=lambda e: np.hypot(*(e.mean(0) - (x, y))))
+            return [np.c_[near, [1, 1]][None].astype(np.float32)]
+        t, s = np.arange(1, 20) / 20, 0.8 * w
+        out = 0.09 * np.sqrt(1 - (2 * t - 1) ** 2) * s
+        x = lambda t: (0.1 + 0.8 * t) * w
+        line = np.c_[x(np.linspace(0, 1, 21)), np.full(21, h / 2)]
+        up, down = np.c_[x(t), h / 2 - out], np.c_[x(t), h / 2 + out]
+        up[8] = [x(0.2), h / 2 - 10]                          # one stray
+        one = np.c_[np.vstack([line, up, down]), np.full(59, 0.97)]
+        two = one.copy()
+        two[:, 1] = h - 1 - two[:, 1]
+        two = two[np.r_[0:21, 40:59, 21:40]]
+        return [np.stack([one, two]).astype(np.float32)]
+
+
+@pytest.fixture
+def auto(win, monkeypatch):
+    """The window with a pretend model. auto() opens a photo and waits until it is measured."""
+    from whale_morphology.core import model
+    about = {"name": "humpback_9", "species": "humpback", "find": [768, 448], "points": [1024, 448], "ends": [0.1, 0.9],
+             "run": [PretendModel("find"), PretendModel("points")]}
+    monkeypatch.setattr(model, "load", lambda folders: about)
+    monkeypatch.setattr(model, "why_not", lambda folders: "")
+
+    def wait(state=("", "choose")):
+        for _ in range(400):
+            if win.canvas.auto.state in state:
+                return
+            QTest.qWait(20)
+        pytest.fail("the model never finished")
+
+    def start(tool="body"):
+        win.choose_tool(tool)
+        wait()
+    start.wait = wait
+    return start
+
+
+def second_whale(win):
+    """Draws the smaller whale on the open photo."""
+    p = QPainter(win.canvas.image)
+    p.setBrush(QColor(110, 110, 115))
+    p.setPen(Qt.NoPen)
+    p.drawEllipse(200, 714, 400, 72)
+    p.end()
+
+
+REAL = 0.18 * np.sqrt(1 - (2 * np.arange(1, 20) / 20 - 1) ** 2)
+
+
+def test_one_whale_is_measured_by_itself(win, auto):
+    auto()
+    m = win.canvas.current()
+    assert m["name"] == "TL" and win.canvas.tool == "edit" and abs(ms.value(m) - 1000) < 4
+    assert np.abs(ms.widths(m) / 1000 / REAL - 1)[1:18].max() < 0.02            # the stray changed nothing
+    assert m["model"]["name"] == "humpback_9" and m["model"]["strays"] == 1 and "not sure" in win.hint.text()
+    assert ms.guessed([m]) == (18, 18)                                        # nothing counts as checked yet
+    # Dragging one moves only that one, and a click gives it back to the model
+    _, a, _ = ms.handles(m)
+    drag(win, a[5], a[5] - [0, 30])
+    now = ms.handles(win.canvas.current())[1]
+    assert np.hypot(*(np.delete(now, 5, 0) - np.delete(a, 5, 0)).T).max() < 0.01 and now[5][1] < a[5][1] - 25
+    assert "placed" in sum(win.canvas.current()["widths"]["state"], [])
+    # Changed by hand, so a stray click can't replace it any more
+    click(win, (1000, 800))
+    assert win.canvas.auto.state == ""
+    click(win, now[5])
+    assert np.allclose(ms.handles(win.canvas.current())[1][5], a[5], atol=0.01)
+    # Saved as checked, and the next photo is measured as soon as it opens
+    win._ask_guesses = lambda n, total: "checked"
+    assert win.save()
+    win.step(1)
+    assert win.canvas.auto.state == "looking" and "Looking" in win.hint.text()
+    auto.wait()
+    assert len(win.canvas.items) == 1
+    win.saved = win._state()
+    win.step(-1)
+    QTest.qWait(400)
+    assert len(win.canvas.items) == 1 and ms.guessed(win.canvas.items)[0] == 0   # a saved one is left alone
+    assert win.canvas.items[0]["model"]["name"] == "humpback_9"
+
+
+def test_two_whales_asks_which(win, auto):
+    second_whale(win)
+    auto()
+    assert win.canvas.auto.state == "choose" and len(win.canvas.marks) == 2 and not win.canvas.items
+    assert "2 whales" in win.hint.text()
+    win.grab()
+    click(win, (400, 750))
+    auto.wait()
+    assert abs(ms.value(win.canvas.current()) - 400) < 3 and not win.canvas.marks
+    # The wrong one: click the other. The same one again changes nothing. Undo brings the first back
+    click(win, (800, 500))
+    auto.wait()
+    assert len(win.canvas.items) == 1 and abs(ms.value(win.canvas.current()) - 1000) < 4
+    before = len(win.canvas.done)
+    click(win, (900, 505))
+    auto.wait()
+    assert "already measured" in win.hint.text() and before == len(win.canvas.done)
+    win.canvas.undo()
+    assert abs(ms.value(win.canvas.items[0]) - 400) < 3
+    # Deleted: choosing the tool again asks again, and Esc lets you draw
+    win.canvas.remove(0)
+    win.choose_tool("body")
+    assert win.canvas.auto.state == "choose"
+    QTest.keyClick(win.canvas, Qt.Key_Escape)
+    for at in ((300, 470), (800, 470)):
+        click(win, at)
+    double(win, (1300, 470))
+    assert "model" not in win.canvas.current() and len(win.canvas.items) == 1
+
+
+def test_clicking_before_it_has_looked(win, auto):
+    second_whale(win)
+    win.choose_tool("body")
+    click(win, (400, 750))
+    auto.wait()
+    assert abs(ms.value(win.canvas.current()) - 400) < 3
+
+
+def test_length_then_widths(win, auto):
+    auto("length")
+    m = win.canvas.current()
+    assert not m["widths"] and m["model"]["name"] == "humpback_9"
+    auto("body")
+    m = win.canvas.current()
+    assert len(win.canvas.items) == 1 and np.abs(ms.widths(m) / 1000 / REAL - 1)[1:18].max() < 0.02
+    win.measure.segments.setValue(10)
+    m = win.canvas.current()
+    assert m["widths"]["segments"] == 10 and np.abs(ms.widths(m) / 1000 / REAL[1::2] - 1).max() < 0.02
+
+
+def test_paging_past_photos_measures_nothing(win, auto):
+    win.choose_tool("body")
+    win.step(1)
+    win.step(-1)
+    assert not win.canvas.items and win.canvas.auto.state == "looking"
+    win.choose_tool("area")
+    QTest.qWait(500)
+    assert not win.canvas.items and win.canvas.auto.state == ""
+
+
+def test_a_failing_model_leaves_you_to_draw(win, auto, monkeypatch):
+    from whale_morphology.core import model
+    monkeypatch.setattr(model, "whales", lambda *a: 1 / 0)
+    auto()
+    assert "by hand" in win.hint.text()
+    click(win, (300, 470))
+    assert win.canvas.drawing
+
+
+def test_newest_model_is_used(tmp_path):
+    from whale_morphology.core import model
+    for name in ("humpback_2", "humpback_10", "humpback_11", "practice", "pilot_whale_3"):
+        (tmp_path / name).mkdir()
+        for f in ("find.onnx", "points.onnx", "model.json"):
+            if name != "humpback_11" or f != "points.onnx":                   # still being made: skipped
+                (tmp_path / name / f).write_text("{}")
+    assert model.newest(["nowhere", str(tmp_path)], "humpback").endswith("humpback_10")

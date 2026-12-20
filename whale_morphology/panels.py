@@ -400,7 +400,10 @@ class MeasurePanel(QWidget):
         if m["widths"]:
             states = sum(m["widths"]["state"], [])
             n, placed, hidden = len(states), states.count("placed"), states.count("hidden")
-            self.count.setText(f"{placed} of {n} handles placed by you, {n - placed - hidden} guessed"
+            by_model = states.count("model")
+            rest = [f"{k} {what}" for k, what in ((by_model, "not checked yet"), (n - placed - hidden - by_model, "guessed"))
+                    if k or what == "guessed" and not by_model]
+            self.count.setText(f"{placed} of {n} handles placed by you, {', '.join(rest)}"
                                + (f", {hidden} hidden (estimated)" if hidden else ""))
 
     def _compare(self, m):
@@ -467,8 +470,11 @@ class MeasurePanel(QWidget):
             preferences.put("follow", on)
 
     def _restart(self):
-        self.canvas.edit(lambda m: ms.add_widths(m, self.canvas.shape, self.segments.value(),
-                                                 self.group.currentData()))
+        m, how = self.canvas.current(), (self.segments.value(), self.group.currentData())
+        if self.canvas.auto and (m.get("model") or not m.get("widths")):
+            self.canvas.auto.widths(*how)                          # from the trained model
+        else:
+            self.canvas.edit(lambda m: ms.add_widths(m, self.canvas.shape, *how))
 
     def _fill(self):
         if self._busy:
@@ -641,7 +647,7 @@ class ImageBar(QFrame):
         self.source, self.size = label("", "good"), label("", "note", wrap=False)
         self.use = QPushButton("")
         self.use.setProperty("use", True)
-        self.use.clicked.connect(self._use)
+        self.use.clicked.connect(self.use_expected)
         below = QHBoxLayout()
         below.setSpacing(10)
         below.addWidget(self.source, 1)
@@ -770,6 +776,15 @@ class ImageBar(QFrame):
             return f"{self.drone()} assumed (not looked up)"
         return "typed in"
 
+    def look_again(self, camera):
+        if camera != self.camera:
+            self.camera = camera
+            self._show_source()
+
+    def differs(self):
+        """True if the day's files say something else."""
+        return bool(self.camera) and self._now() != self._expected()
+
     def _show_source(self):
         focal, pixel = self._expected()
         same, name, good = self._now() == (focal, pixel), self.drone(), True
@@ -797,5 +812,5 @@ class ImageBar(QFrame):
         self.use.setVisible(not good and not same)
         self.use.setText(f"Use {focal:g} and {pixel:g}")
 
-    def _use(self):
+    def use_expected(self):
         self._choose(*self._expected())

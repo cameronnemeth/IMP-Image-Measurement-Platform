@@ -275,3 +275,36 @@ def test_new_species_soon_outweighs_the_humpback_shape(tmp_path):
         species.use("humpback")
     (tmp_path / "species" / "broken.json").write_text("{}")
     assert list(species.every()) == ["humpback", "right_whale"] and not species.use("broken")
+
+
+def test_sheet_finds_photos_by_either_name(tmp_path):
+    from whale_morphology.core import flight
+    shots = tmp_path / "diagnostic_files" / "raw_screenshots"
+    (shots / "aerial_ID").mkdir(parents=True)
+    (tmp_path / "20260113_photogrammetry_sheet.csv").write_text(
+        "filename,video_time_code,native_focal_length_mm,pixel_dimension,role\n"
+        "2026.01.13.08.01,20260113_08_03_00_57,24,0.00878,mother\n"
+        "2026.01.13.08.02,20260113_08_03_01_10,24,0.00878,mother\n"
+        "2026.01.13.08.03,20260113_08_03_01_10,24,0.00878,calf\n")
+    find = lambda name: flight.find(str(shots / name))
+    for name in ("2026.01.13.08.01.png", "20260113_08_03_00_57_00035.png", "20260113_08_03.mp4_00_00_57_00035.png"):
+        assert (find(name)["pixel"], find(name)["role"]) == (0.00878, "mother")
+    assert find("20260113_08_03_01_10_00037.png")["role"] == ""                    # two whales in the same second
+    assert find("20260113_08_03_02_00_00039.png") is None
+    assert flight.sheet(str(shots / "x.png")) == "20260113_photogrammetry_sheet.csv"
+    assert flight.is_aerial_id(str(shots / "aerial_ID" / "2026.01.13.08.01.png"))
+    assert not flight.is_aerial_id(str(shots / "2026.01.13.08.01.png"))
+
+
+def test_old_profiles_get_the_new_quality_check(tmp_path, monkeypatch):
+    from whale_morphology.core import species
+    monkeypatch.setattr(species, "folder", str(tmp_path))
+    d = species.blank("Spinner dolphin")
+    d["quality"] = [{"name": "quality_focus", "title": "Focus", "scores": ["sharp", "slightly blurry", "too blurry to see the edges"]}]
+    d.pop("quality_source")
+    species.save(d)
+    own = species.every()["spinner_dolphin"]
+    assert len(own["quality"]) == 7 and own["quality"][0]["title"] == "Camera focus" and "Christiansen" in own["quality_source"]
+    d["quality"][0]["scores"] = ["own", "wording", "here"]                             # someone's own is kept
+    species.save(d)
+    assert species.every()["spinner_dolphin"]["quality"][0]["scores"][0] == "own"

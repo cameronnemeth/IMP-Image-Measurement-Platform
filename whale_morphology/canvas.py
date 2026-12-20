@@ -51,6 +51,7 @@ class Canvas(QWidget):
         self.style_changed_by = None             # which panel last changed the look
         self.options = {"line": "smooth", "segments": 20, "group": "adult", "follow": True,
                         "level": 50, "bridge": True, "smooth": 0}
+        self.auto, self.picking, self.marks = None, False, []      # see auto_measure.py
         self.namer = lambda tool, peek=False: "TL"           # main_window.py sets how names are chosen
         self.tool = "edit"
         self.show_, self.hidden = dict(drawing.SHOW), False      # parts ticked on; hidden: see set_hidden
@@ -97,6 +98,21 @@ class Canvas(QWidget):
             flat = np.frombuffer(g.constBits(), np.uint8, g.bytesPerLine() * g.height())
             self._gray = flat.reshape(g.height(), g.bytesPerLine())[:, :g.width()].copy()
         return self._gray
+
+    def colors(self):
+        """The photo as numbers: height x width x (red, green, blue)."""
+        g = self.image.convertToFormat(QImage.Format_RGB888)
+        flat = np.frombuffer(g.constBits(), np.uint8, g.bytesPerLine() * g.height())
+        return flat.reshape(g.height(), g.bytesPerLine())[:, :g.width() * 3].reshape(g.height(), g.width(), 3).copy()
+
+    def put(self, m, old=None):
+        """Adds a finished length, in place of an old one if given."""
+        self.remember()
+        i = next((i for i, x in enumerate(self.items) if x is old), len(self.items))
+        self.items[i:i + 1] = [m]
+        self.selected = i
+        self._tell()
+        self.tool_done.emit()
 
     # ---- Zoom and move ---------------------------------------------------------
     def to_screen(self, p):
@@ -551,12 +567,15 @@ class Canvas(QWidget):
         handles you placed suggest. (Hidden ones only change by right-click.)"""
         i, part, j = hit
         m, side = self.items[i], "AB".index(part)
-        new = {"placed": "guess", "guess": "placed"}.get(m["widths"]["state"][side][j])
+        new = {"placed": "guess", "guess": "placed", "model": "placed"}.get(m["widths"]["state"][side][j])
         if new is None:
             self.message.emit("That handle is marked hidden. Right-click it to bring it back.")
             return
         self.remember()
-        m["widths"]["state"][side][j] = new
+        if new == "guess":
+            ms.give_back(m, side, j)
+        else:
+            m["widths"]["state"][side][j] = new
         if new == "guess" or self.options["follow"]:
             ms.reguess(m, self.shape, self.options["follow"])
         self._tell()
@@ -574,8 +593,12 @@ class Canvas(QWidget):
             found = self._touching(at)
             if found is not None:
                 self.select(found)
+            elif in_photo and self.auto:
+                self.auto.click(spot)                  # the wrong whale was measured: this one instead
         elif not in_photo:
             self.message.emit("Click inside the photo.")
+        elif self.picking and self.auto.click(spot):
+            pass                                       # you chose a whale to measure
         elif self.tool == "fill":
             inside = next((i for i, m in enumerate(self.items)
                            if m["kind"] == "area" and areas.inside(m["points"], spot)), None)
@@ -626,7 +649,10 @@ class Canvas(QWidget):
         state = m["widths"]["state"]
         new = "guess" if all(state[s][j] == "hidden" for s, j in which) else "hidden"
         for s, j in which:
-            state[s][j] = new
+            if new == "guess":
+                ms.give_back(m, s, j)
+            else:
+                state[s][j] = new
         ms.reguess(m, self.shape)
         self._tell()
 
@@ -643,7 +669,7 @@ class Canvas(QWidget):
     def _aiming(self):
         """True when the next point's shape follows the mouse, in place of the
         usual mouse arrow."""
-        if self.image is None or self.tool == "edit" or self.hidden == "all" or self._space or not self.inside:
+        if self.image is None or self.tool == "edit" or self.picking or self.hidden == "all" or self._space or not self.inside:
             return False
         if (self.hover or self.ghost) and not self.drawing or self.grab and self.grab["moved"]:
             return False
@@ -655,7 +681,7 @@ class Canvas(QWidget):
             self.unsetCursor()
         elif self.grab and self.grab["moved"] and self.grab["what"] in ("pan", "empty") or self._space:
             self.setCursor(Qt.ClosedHandCursor if self.grab else Qt.OpenHandCursor)
-        elif (self.hover or self.ghost) and not self.drawing:
+        elif (self.hover or self.ghost or self.picking) and not self.drawing:
             self.setCursor(Qt.PointingHandCursor)
         elif self._aiming():
             self.setCursor(Qt.BlankCursor)
@@ -682,6 +708,8 @@ class Canvas(QWidget):
             self.update()
         elif key in (Qt.Key_Return, Qt.Key_Enter):
             self.finish()
+        elif key == Qt.Key_Escape and self.picking:
+            self.auto.cancel()
         elif key == Qt.Key_Escape:
             self.cancel()
         elif key == Qt.Key_Backspace and self.drawing:
@@ -747,6 +775,8 @@ class Canvas(QWidget):
         if self.hidden != "all":
             drawing.draw(p, self.items, self.style_, self.to_screen, hover=self.hover, selected=self.selected,
                          show=self.show_, skip=self.selected if self.hidden else None)
+        if self.marks:
+            drawing.whales(p, [self.to_screen(q) for q in self.marks])
         if self.ghost:
             drawing.add_mark(p, self.to_screen(self.ghost[0]))
         unfinished = self.preview()

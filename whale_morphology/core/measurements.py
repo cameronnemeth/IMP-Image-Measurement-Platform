@@ -12,16 +12,22 @@
 #              out       [side A, side B]: pixels from the line to each handle
 #              state     [side A, side B]: for each handle
 #                          "guess"   placed by the app, moves with the others
+#                          "model"   placed by the trained model (see auto_measure.py):
+#                                    stays put, but you have not checked it
 #                          "placed"  you put it there: never moved by the app
 #                          "hidden"  you can't see the edge (foam): estimated
 #                                    from the rest, and recorded as estimated
 #              first     the app's first guess, kept to check how good it was
+#   model    (if it was used) which model, how sure it was, and its points
 #   fill     (area) None, or the click and settings of a blowhole fill
 # =============================================================================
 
 import numpy as np
 
 from . import areas, lines, species
+
+
+FIXED = ("placed", "model")          # handles that don't move when others do
 
 
 def new_length(name, points, line="smooth"):
@@ -70,7 +76,7 @@ def reguess(m, shape, follow=True):
     if total <= 0:
         return
     out = np.array(w["out"], float)
-    placed = np.array(w["state"]) == "placed"
+    placed = np.isin(w["state"], FIXED)
     known = np.where(placed, out / total, np.nan)
     guess = shape.guess(fractions(m), w["group"], known if follow else None) * total
     w["out"] = np.where(placed, out, guess).tolist()
@@ -87,9 +93,19 @@ def line_changed(m, before, shape, follow=True):
     for side, (old, sign) in enumerate(((before[1], 1), (before[2], -1))):
         moved = np.sum((old - centers) * sideways * sign, axis=1)
         for k, state in enumerate(w["state"][side]):
-            if state == "placed":
+            if state in FIXED:
                 w["out"][side][k] = float(max(0.0, moved[k]))
     reguess(m, shape, follow)
+
+
+def give_back(m, side, j):
+    """A handle goes back to the app: where the model had it, if it did, else
+    a guess."""
+    w = m["widths"]
+    if m.get("model") and len(w["first"][side]) == len(w["out"][side]):
+        w["state"][side][j], w["out"][side][j] = "model", w["first"][side][j]
+    else:
+        w["state"][side][j] = "guess"
 
 
 def placed_on_body(m):
@@ -100,7 +116,7 @@ def placed_on_body(m):
 
 def _body_guesses(m):
     """Body handles (not the fluke) that are still the app's own guess."""
-    return (np.array(m["widths"]["state"]) == "guess") & (fractions(m) <= species.tail())
+    return np.isin(m["widths"]["state"], ("guess", "model")) & (fractions(m) <= species.tail())
 
 
 def guessed(measurements):

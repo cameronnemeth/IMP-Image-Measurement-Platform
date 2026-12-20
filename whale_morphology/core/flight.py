@@ -4,8 +4,9 @@
 # The focal length and pixel size depend on the drone and its settings, so
 # they are looked up for each image, in this order:
 #   1. a ..._photogrammetry_sheet.csv (made by the Astro photogrammetry
-#      script): the row whose filename is this image. It also says which whale
-#      to measure, and whether it is a calf.
+#      script): the row whose filename is this image, or whose video_time_code
+#      is, for photos not renamed yet. It also says which whale to measure,
+#      and whether it is a calf.
 #   2. video_metadata_<date>.csv (made by the Astro post-processing script):
 #      the row of the video this image came from.
 #   3. <video>_video_log.xlsx: only the Mavic workflow makes one, so the fixed
@@ -63,26 +64,58 @@ def _settings(row, path):
             "camera": ", ".join(filter(None, (_text(row, "camera"), _text(row, "format_setting"))))}
 
 
-def find(image):
-    """A dictionary with focal, pixel, camera and source (and role and which,
-    if known), or None."""
-    name = _bare(os.path.basename(image))
-    video = re.match(r"\d{8}_\d+_\d+", name)
+def _time_code(name):
+    """20260113_01_01_00_34 from 20260113_01_01_00_34_00001, or from the name
+    VLC gives it (20260113_01_01.mp4_00_00_34_00001). '' for other names."""
+    m = re.match(r"(\d{8}_\d+_\d+)(?:\.(?:mp4|mov)_\d\d)?_(\d\d_\d\d)(?:_\d{5})?$", name)
+    return f"{m[1]}_{m[2]}" if m else ""
+
+
+def _places(image):
+    """The image's folder and the ones above it, nearest first."""
     folder, places = os.path.dirname(os.path.abspath(image)), []
     for _ in range(LEVELS):
         places.append(folder)
         if os.path.dirname(folder) == folder:
             break
         folder = os.path.dirname(folder)
-    for place in places:
-        for path in sorted(glob.glob(os.path.join(glob.escape(place), "*photogrammetry_sheet*.csv"))):
-            try:
-                row = next((r for r in _rows(path) if _bare(r.get("filename")) == name), None)
-            except (OSError, csv.Error):
-                continue
-            found = row and _settings(row, path)
-            if found:
-                return {**found, "role": _text(row, "role").lower(), "which": _text(row, "which_whale_measure")}
+    return places
+
+
+def _sheets(image):
+    return [path for place in _places(image)
+            for path in sorted(glob.glob(os.path.join(glob.escape(place), "*photogrammetry_sheet*.csv")))]
+
+
+def sheet(image):
+    """The name of the nearest photogrammetry sheet, or ''."""
+    return next((os.path.basename(path) for path in _sheets(image)), "")
+
+
+def is_aerial_id(image):
+    """A headshot from the aerial_ID folder. These have the same names as the
+    photos to measure. Only where there is a sheet."""
+    folder = os.path.basename(os.path.dirname(os.path.abspath(image)))
+    return (re.sub(r"[^a-z]", "", folder.lower()) == "aerialid" or _bare(os.path.basename(image)).endswith("_aerial_id")) \
+        and bool(_sheets(image))
+
+
+def find(image):
+    """A dictionary with focal, pixel, camera and source (and role and which,
+    if known), or None."""
+    name = _bare(os.path.basename(image))
+    video, code, places = re.match(r"\d{8}_\d+_\d+", name), _time_code(name), _places(image)
+    for path in _sheets(image):
+        try:
+            rows = [r for r in _rows(path) if _bare(r.get("filename")) == name] or \
+                   [r for r in _rows(path) if code and _bare(r.get("video_time_code")) == code]
+        except (OSError, csv.Error):
+            continue
+        found = rows and _settings(rows[0], path)
+        if found and all(_settings(r, path) == found for r in rows):
+            one = len(rows) == 1                         # two whales in the same second: can't tell which
+            return {**found, "role": _text(rows[0], "role").lower() if one else "",
+                    "which": _text(rows[0], "which_whale_measure") if one else ""}
     if video:
         for place in places:
             for here in (place, os.path.join(place, "FlightFiles")):

@@ -5,7 +5,7 @@
 
 [project]
 name = "whale_morphology"
-version = "0.8.0"
+version = "0.9.0"
 description = "Measure length, body condition and areas of whales in drone images."
 authors = [{ name = "Cameron Nemeth", email = "ncnemeth@hawaii.edu" }]
 requires-python = ">=3.10"
@@ -13,11 +13,13 @@ dependencies = [
     "numpy",            # number arrays and maths
     "scipy",            # the smooth curve, and finding a blowhole's edge
     "contourpy",        # outlines at a given brightness
+    "onnxruntime",      # runs the trained model (automatic measuring)
     "PySide6",          # Qt: the window, buttons and drawing
 ]
 
 [project.optional-dependencies]
 build = ["pyinstaller", "pillow"]      # only to make the Windows / Mac app
+training = ["opencv-python"]            # only for the scripts in the training folder
 test = ["pytest"]                      # only to run the tests
 
 [build-system]

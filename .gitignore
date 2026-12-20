@@ -25,3 +25,7 @@ dist/
 *.whale_morphology
 *.m.csv
 replaced_measurements/
+
+# Trained models are too large for GitHub
+*.onnx
+*.pt

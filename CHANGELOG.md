@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.9.0
+
+- Whales are measured automatically: choose Body condition (or Length), and the trained model finds the whale and places the
+  line and the widths for you to check. With two or more whales, you click the one you want. Esc: draw it by hand
+- Wrong whale? Click the right one, as long as nothing was changed yet
+- The points are white until you have checked them, and moving one doesn't move the others
+- The newest model in `D:\whale_morphology\models` is used. `humpback_1` learned from 147 whales and was tested on 48 others:
+  length typically 0.2% off, widths 2.2%
+- One stray edge point no longer bends the widths around it (the app and the training script now share this step)
+- `update.bat` installs the libraries the app needs (now also onnxruntime)
+
+## 0.8.2
+
+- Species made before 0.8.0 still showed the old draft quality check. They now use Table S1 and its photos too
+
+Training (not part of the app):
+
+- `training/add_to_training.py` collects whales measured in this app or in MorphoMetriX into the training folder, and
+  checks every one
+- `add_to_training.bat` runs it with a double-click
+- `train.bat` trains the model that places the body points (`training/train_body_condition.py`), and tests it on whales
+  it has never seen
+- `training/read_morphometrix.py` gets the points back from a MorphoMetriX picture
+
+## 0.8.1
+
+Only where a day has a photogrammetry sheet:
+
+- Asks before saving if the camera settings are not the ones in the sheet, or if the photo is not in it
+- Warns when the aerial_ID folder is opened, and offers to open measurement_files instead
+- Settings are also found for photos that still have their first names (20260113_01_01_00_34_00001)
+
 ## 0.8.0
 
 - Quality check: the definitions are now Table S1 of Christiansen et al. (2018), Supplement 1, word for word, with the
