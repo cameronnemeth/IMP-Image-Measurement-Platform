@@ -86,7 +86,7 @@ def measure(w):
 def test_body_condition_from_start_to_reopened(win):
     measure(win)
     m = win.canvas.current()
-    assert len(m["points"]) == 3 and m["name"] == "TL" and win.canvas.tool == "edit"
+    assert len(m["points"]) == 3 and m["name"] == "TL" and win.canvas.tool == "body" and win.canvas.resting
     assert ms.value(m) == pytest.approx(1000, abs=2)
     a = ms.handles(m)[1][9]
     drag(win, a, (a[0], a[1] + 40))
@@ -419,7 +419,7 @@ def test_next_point_follows_the_mouse(win):
     move((900, 470))
     assert c.cursor().shape() == Qt.BlankCursor and ink((900, 470)) > 20
     c.cancel()
-    win.choose_tool("edit")
+    win.choose_tool("body", True)
     move((800, 200))
     assert c.cursor().shape() == Qt.ArrowCursor and ink((800, 200)) == 0
     win.choose_tool("body")
@@ -440,7 +440,7 @@ def test_each_tool_has_its_own_panel(win):
     click(win, (300, 470))
     click(win, (800, 470))
     double(win, (1300, 470))
-    assert c.tool == "edit" and boxes() == ["line_box", "width_box"]
+    assert c.tool == "body" and c.resting and boxes() == ["line_box", "width_box"]
     win.choose_tool("fill")
     assert c.current() is None and boxes() == ["fill_box"] and panel.list.currentRow() == -1
     panel.level.setValue(40)                                       # settings for the next one
@@ -454,7 +454,7 @@ def test_each_tool_has_its_own_panel(win):
     spot = c.to_screen([800, 470])
     assert c._find(spot) is None                                   # the length's points stay put
     panel.list.setCurrentRow(0)                                    # picked in the list: Edit shows its settings
-    assert c.tool == "edit" and c.current()["name"] == "TL" and boxes() == ["line_box", "width_box"]
+    assert c.tool == "body" and c.resting and c.current()["name"] == "TL" and boxes() == ["line_box", "width_box"]
     assert c._find(spot) is not None
     win.choose_tool("fill")
     c.remove(1)
@@ -480,12 +480,12 @@ def test_hiding_one_at_a_time(win):
     win.choose_tool("fill")
     assert c.current()["name"] == "Right" and shaded(left) and shaded(right)
     QTest.keyClick(win, Qt.Key_H)
-    assert win.measure.hide_button.text() == "Show Right again (H)" and shaded(left) and not shaded(right)
+    assert win.measure.hide_button.text() == "Show markings (H)" and shaded(left) and not shaded(right)
     click(win, right)                                              # nothing happens to the hidden one
     assert len(c.items) == 2 and c.hidden
     click(win, left)                                               # working on the other: both show
     assert c.current()["name"] == "Left" and shaded(left) and shaded(right)
-    assert win.measure.hide_button.text() == "Hide Left (H)"
+    assert win.measure.hide_button.text() == "Hide markings (H)"
     QTest.keyClick(win, Qt.Key_H)
     assert not shaded(left) and shaded(right)
     QTest.keyClick(win, Qt.Key_H)
@@ -654,11 +654,10 @@ def test_old_yellow_is_replaced(win):
 
 
 def test_whale_is_not_carried_over(win):
-    calf = win.measure.group.findData("calf")
     win.go_to([p for p in win._paths(False) if "Calf" in p][0])
-    assert win.canvas.options["group"] == "calf" and win.measure.group.currentIndex() == calf
+    assert win.canvas.options["group"] == "calf" and win.age.now() == "calf"
     win.go_to([p for p in win._paths(False) if "Calf" not in p][0])
-    assert win.canvas.options["group"] == "adult" and win.measure.group.currentIndex() != calf
+    assert win.canvas.options["group"] == "adult" and win.age.now() == "adult"
 
 
 def test_new_species(win):
@@ -680,13 +679,13 @@ def test_new_species(win):
     win.choose_tool("body")
     assert win.hint.text().startswith("Click the beak tip, dorsal fin, and double-click the fluke notch.")
     measure(win)
-    assert win.measure.group.isHidden() and win.canvas.current()["widths"]["group"] == "all"
+    assert win.age.isHidden() and win.canvas.current()["widths"]["group"] == "all"
     assert win.save()
     with open(win.base + files.ENDING) as f:
         assert json.load(f)["species"] == {"id": "spinner_dolphin", "name": "Spinner dolphin"}
     win.step(-1)                                                   # its file says humpback
     assert species.now["id"] == "humpback" and win.details.focal.value() == 24 and not win.unsaved()
-    assert not win.measure.group.isHidden() and "switched" in win.hint.text()
+    assert not win.age.isHidden() and "switched" in win.hint.text()
     win.set_species("spinner_dolphin")                             # measured as the wrong species: can be changed
     assert win.unsaved() and win.canvas.current()["widths"]["group"] == "all"
     os.remove(os.path.join(species.folder, "spinner_dolphin.json"))
@@ -894,7 +893,7 @@ REAL = 0.18 * np.sqrt(1 - (2 * np.arange(1, 20) / 20 - 1) ** 2)
 def test_one_whale_is_measured_by_itself(win, auto):
     auto()
     m = win.canvas.current()
-    assert m["name"] == "TL" and win.canvas.tool == "edit" and abs(ms.value(m) - 1000) < 4
+    assert m["name"] == "TL" and win.canvas.tool == "body" and win.canvas.resting and abs(ms.value(m) - 1000) < 4
     assert np.abs(ms.widths(m) / 1000 / REAL - 1)[1:18].max() < 0.02            # the stray changed nothing
     assert m["model"]["name"] == "humpback_9" and m["model"]["strays"] == 1 and "not sure" in win.hint.text()
     assert ms.guessed([m]) == (18, 18)                                        # nothing counts as checked yet
@@ -1000,3 +999,63 @@ def test_newest_model_is_used(tmp_path):
             if name != "humpback_11" or f != "points.onnx":                   # still being made: skipped
                 (tmp_path / name / f).write_text("{}")
     assert model.newest(["nowhere", str(tmp_path)], "humpback").endswith("humpback_10")
+
+
+def test_no_edit_tab_is_needed(win):
+    c = win.canvas
+    assert list(win.tools) == ["length", "body", "area", "fill"]
+    measure(win)
+    click(win, (700, 100))                                         # empty water: draws nothing
+    assert len(c.items) == 1 and not c.drawing and c.tool == "body"
+    win.choose_tool("body")
+    click(win, (700, 100))
+    assert len(c.items) == 1 and not c.drawing
+    win.choose_tool("length")                                      # another line: choose Length
+    click(win, (300, 100))
+    double(win, (900, 100))
+    assert [m["name"] for m in c.items] == ["TL", "Length"] and c.tool == "length" and c.resting
+    win.measure.list.setCurrentRow(0)                              # picking the TL goes to its own tool
+    assert c.tool in ("body", "length") and c.current()["name"] == "TL" and c.resting
+    win.choose_tool("area")
+    for at in ((200, 700), (400, 700)):
+        click(win, at)
+    double(win, (300, 850))
+    win.choose_tool("body")
+    click(win, (300, 740))                                         # clicking an area picks it
+    assert c.tool == "area" and c.current()["name"] == "Left" and c.resting
+    for _ in range(3):
+        c.remove(0)
+    win.choose_tool("body")
+    click(win, (300, 470))                                         # nothing left: draws again
+    assert c.drawing
+
+
+def test_age_class(win):
+    measure(win)
+    assert win.age.now() == "adult" and "Not in a sheet" in win.age.note.text()
+    win.age.buttons["calf"].click()
+    assert win.canvas.current()["widths"]["group"] == "calf" and win.canvas.options["group"] == "calf"
+    win.choose_tool("fill")                                        # works whatever is selected
+    win.age.buttons["adult"].click()
+    assert win.canvas.items[0]["widths"]["group"] == "adult"
+    win.age.buttons["calf"].click()
+    assert win.save()
+    win.step(1)
+    assert win.age.now() == "calf" and win.age.note.text() == "From the file name"
+    win.step(-1)
+    assert win.age.now() == "calf" and "Saved" in win.age.note.text() and not win.unsaved()
+
+
+def test_photos_open_in_the_tool_you_choose(win):
+    from whale_morphology import preferences
+    assert win.canvas.tool == "body"
+    measure(win)
+    assert win.save()
+    preferences.put("open_in", "fill")
+    win.step(1)
+    assert win.canvas.tool == "fill"
+    win.step(-1)
+    assert win.canvas.tool == "fill" and not win.canvas.resting    # blowholes of a whale measured before
+    preferences.put("open_in", "body")
+    win._load(win.image_path)
+    assert win.canvas.tool == "body" and win.canvas.resting and win.canvas.current()["name"] == "TL"

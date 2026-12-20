@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
     QSlider, QSpinBox, QStyle, QStyleOptionButton, QStylePainter, QToolButton, QVBoxLayout, QWidget, QWidgetAction)
 
 from . import drawing, preferences, theme
-from .core import compare, lines, species
+from .core import compare, lines
 from .core import measurements as ms
 
 
@@ -175,6 +175,40 @@ class Looks(QWidget):
         self.lay.addWidget(self.box)
 
 
+class AgeClass(QFrame):
+    """Calf or adult (or the groups of another species), under the species menu."""
+    picked = Signal(str)
+
+    def __init__(self):
+        super().__init__(objectName="ageclass")
+        self.lay = QGridLayout(self)
+        self.lay.setContentsMargins(10, 8, 8, 8)
+        self.lay.addWidget(label("Age class", "heading"), 0, 0, 1, 2)
+        self.note = label("", "note")
+        self.lay.addWidget(self.note, 50, 0, 1, 2)
+        self.buttons = {}
+
+    def build(self, groups):
+        for b in self.buttons.values():
+            self.lay.removeWidget(b)
+            b.deleteLater()
+        self.buttons = {}
+        for n, g in enumerate(groups):
+            b = QPushButton(g["name"], checkable=True, autoExclusive=True)
+            b.setFocusPolicy(Qt.NoFocus)
+            b.clicked.connect(lambda _=False, k=g["id"]: self.picked.emit(k))
+            self.lay.addWidget(b, 1 + n // 2, n % 2)
+            self.buttons[g["id"]] = b
+        self.setVisible(len(groups) > 1)
+
+    def now(self):
+        return next((k for k, b in self.buttons.items() if b.isChecked()), None)
+
+    def show_group(self, group):
+        if group in self.buttons:
+            self.buttons[group].setChecked(True)
+
+
 class MeasurePanel(QWidget):
     """The list of measurements, and the settings of the selected one."""
 
@@ -219,7 +253,6 @@ class MeasurePanel(QWidget):
         form.setContentsMargins(0, 8, 0, 0)
         form.setColumnStretch(1, 1)
         form.addWidget(label("Widths", "heading"), 0, 0, 1, 2)
-        self.group = Combo()
         self.segments = Spin()
         self.segments.setRange(2, 100)
         self.segments.setKeyboardTracking(False)
@@ -228,9 +261,6 @@ class MeasurePanel(QWidget):
         self.restart = QPushButton("Start widths again")
         self.add = QPushButton("Add widths to this length")
         self.count = label("", "note")
-        self.group_label = label("Group", wrap=False)
-        form.addWidget(self.group_label, 1, 0)
-        form.addWidget(self.group, 1, 1)
         form.addWidget(label("Segments", wrap=False), 2, 0)
         form.addWidget(self.segments, 2, 1)
         form.addWidget(self.follow, 3, 0, 1, 2)
@@ -303,7 +333,6 @@ class MeasurePanel(QWidget):
         self.list.currentRowChanged.connect(lambda i: i >= 0 and not self._busy and canvas.select(i))
         self.name.editingFinished.connect(self._rename)
         self.delete.clicked.connect(lambda: canvas.selected is not None and canvas.remove(canvas.selected))
-        self.group.activated.connect(self._group)
         self.segments.valueChanged.connect(self._segments)
         self.follow.toggled.connect(self._follow)
         self.restart.clicked.connect(self._restart)
@@ -324,6 +353,8 @@ class MeasurePanel(QWidget):
     def refresh(self):
         self._busy = True
         items, m = self.canvas.items, self.canvas.current()
+        if m is not None and not self.canvas.fits(m):
+            m = None                                   # from before the tool was changed
         if self.list.count() != len(items):
             self.list.clear()
             for _ in items:
@@ -331,11 +362,11 @@ class MeasurePanel(QWidget):
         self.list.setCurrentRow(-1 if m is None else self.canvas.selected)
         if m is not None and self.name.text() != m["name"]:
             self.name.setText(m["name"])
-        # Each tool has its own settings here. With Edit, they are those of the selected measurement.
-        tool = self.canvas.tool
-        if self.canvas.image is None or tool == "edit" and not m:
+        # Each tool has its own settings here. Once something is measured, they are those of the selected one.
+        tool, resting = self.canvas.tool, self.canvas.resting
+        if self.canvas.image is None:
             tool = None
-        elif tool == "edit":
+        elif resting and m:
             tool = "fill" if m.get("fill") else "area" if m["kind"] == "area" else "body"
         is_length = tool in ("length", "body")
         has = bool(m) and bool(m.get("widths"))
@@ -345,26 +376,24 @@ class MeasurePanel(QWidget):
         self.width_box.setVisible(tool == "body")
         for w in (self.restart, self.count):
             w.setVisible(has)
-        self.follow.setVisible(has or not m)
+        self.follow.setVisible(has and not m.get("model"))             # the model's points always stay put
         self.add.setVisible(bool(m) and not has)
         self.fill_box.setVisible(tool == "fill")
         self.show_box.setVisible(tool is not None)
         self.looks.setVisible(tool is not None)
         if tool:
-            plain = self.canvas.tool == "edit" and not has         # a length without widths
+            plain = resting and not has         # a length without widths
             self.looks.show_for(["area"] if not is_length else
                                 ["length"] if tool == "length" or plain else ["length", "widths"])
             self.shows["lines"].setText("Line" if is_length else "Outline")
             self.shows["shading"].setVisible(not is_length)
         for part, w in self.shows.items():
             w.setChecked(self.canvas.show_[part])
-        name = "everything" if self.canvas.hidden == "all" or not m else m["name"] or "this one"
         self.hide_button.setChecked(bool(self.canvas.hidden))
-        self.hide_button.setText(f"Show {name} again (H)" if self.canvas.hidden else f"Hide {name} (H)")
+        self.hide_button.setText("Show markings (H)" if self.canvas.hidden else "Hide markings (H)")
         self.compare_box.setVisible(bool(m) and m["name"].strip().lower() in self.old)
         o = self.canvas.options
         self.follow.setChecked(o["follow"])
-        self.group.setCurrentIndex(self.group.findData(m["widths"]["group"] if has else o["group"]))
         self.segments.setValue(m["widths"]["segments"] if has else o["segments"])
         if is_length:
             self.lines[m["line"] if m else o["line"]][0].setChecked(True)
@@ -421,16 +450,6 @@ class MeasurePanel(QWidget):
                      "without the fluke")
         self.compare_text.setText(text)
 
-    def show_groups(self):
-        """The groups of the species in use."""
-        self._busy = True
-        self.group.clear()
-        for g in species.now["groups"]:
-            self.group.addItem(g["name"], g["id"])
-        for w in (self.group, self.group_label):
-            w.setVisible(len(species.now["groups"]) > 1)
-        self._busy = False
-
     # ---- Changing ------------------------------------------------------------------
     def _rename(self):
         m = self.canvas.current()
@@ -443,17 +462,17 @@ class MeasurePanel(QWidget):
         preferences.put("line", kind)
         self.canvas.edit(lambda m: m.update(line=kind))
 
-    def _group(self):
-        if self._busy:
-            return
-        group = self.group.currentData()
+    def set_group(self, group):
+        """Calf or adult, for this photo's whale."""
         self.canvas.options["group"] = group
         m = self.canvas.current()
-        if m and m.get("widths") and m["widths"]["group"] != group:
-            def change(m):
-                m["widths"]["group"] = group
-                ms.reguess(m, self.canvas.shape)
-            self.canvas.edit(change)
+        if not m or not m.get("widths"):
+            m = next((m for m in self.canvas.items if m.get("widths")), None)
+        if m and m["widths"]["group"] != group:
+            self.canvas.remember()
+            m["widths"]["group"] = group
+            ms.reguess(m, self.canvas.shape)
+            self.canvas._tell()
 
     def _segments(self, n):
         if self._busy:
@@ -470,7 +489,7 @@ class MeasurePanel(QWidget):
             preferences.put("follow", on)
 
     def _restart(self):
-        m, how = self.canvas.current(), (self.segments.value(), self.group.currentData())
+        m, how = self.canvas.current(), (self.segments.value(), self.canvas.options["group"])
         if self.canvas.auto and (m.get("model") or not m.get("widths")):
             self.canvas.auto.widths(*how)                          # from the trained model
         else:

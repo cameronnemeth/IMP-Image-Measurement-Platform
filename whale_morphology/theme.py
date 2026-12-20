@@ -64,11 +64,7 @@ def tool_icon(name, color):
     p.setRenderHint(QPainter.Antialiasing)
     ink = QColor(color)
     p.setPen(QPen(ink, 5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-    if name == "edit":
-        p.setBrush(ink)
-        p.drawPolygon(QPolygonF([QPointF(*q) for q in
-                                 ((16, 8), (16, 50), (27, 40), (35, 56), (42, 52), (34, 37), (48, 36))]))
-    elif name in ("length", "body"):
+    if name in ("length", "body"):
         p.drawLine(8, 32, 56, 32)
         if name == "length":
             p.drawLine(8, 22, 8, 42)
@@ -185,6 +181,10 @@ def _stylesheet(k):
     QLabel[role="good"] {{ background: {k['pick']}; border-left: 4px solid {TEAL}; padding: 7px; }}
     QLabel[role="warning"] {{ background: {k['warn']}; color: {k['warn_text']}; border-left: 4px solid {RED}; padding: 7px; }}
 
+    #ageclass {{ background: {k['pick']}; border: none; border-left: 4px solid {TEAL}; border-radius: 4px; }}
+    #ageclass QLabel {{ background: transparent; }}
+    #ageclass QPushButton {{ background: {k['base']}; padding: 6px 4px; font-weight: bold; }}
+    #ageclass QPushButton:checked {{ background: {k['tool']}; border-color: {k['tool']}; color: {WHITE}; }}
     #card {{ background: {k['button']}; border: 2px solid transparent; border-radius: 6px; }}
     #card[now="true"] {{ border-color: {RED}; }}
     QPushButton[score="1"], QPushButton[score="2"], QPushButton[score="3"] {{ background: {k['base']};

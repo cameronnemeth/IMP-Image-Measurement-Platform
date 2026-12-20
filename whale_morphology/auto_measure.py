@@ -118,7 +118,7 @@ class AutoMeasure(QObject):
         """True if the click was for choosing a whale."""
         if not self.state:
             m = self.canvas.current() or (self.canvas.items[0] if len(self.canvas.items) == 1 else None)
-            if self.canvas.tool != "edit" or not m or not untouched(m) or model.why_not(preferences.model_folders()):
+            if not self.canvas.resting or not m or not untouched(m) or model.why_not(preferences.model_folders()):
                 return False
         self.timer.stop()
         photo = self.canvas.colors()
@@ -142,7 +142,7 @@ class AutoMeasure(QObject):
             self.seen = seen
             return self._place_widths(*result["widths"])
         if seen is None:
-            if self.canvas.tool == "edit":
+            if self.canvas.resting:
                 self._show("")
                 return self.said.emit("No whale was found there. Click near the middle of its body.")
             return self._choose()

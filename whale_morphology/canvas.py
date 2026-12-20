@@ -24,7 +24,7 @@ MAX_ZOOM = 60.0
 MAX_UNDO = 200
 
 HINTS = {
-    "edit": "Drag a point or handle to move it.  Click the line to add a point.  Right-click a point to remove "
+    "": "Drag a point or handle to move it.  Click the line to add a point.  Right-click a point to remove "
             "it.  Click a white handle to lock it in, or a placed one to have it guessed again.  Right-click a handle if its "
             "edge is hidden.",
     "length": "Click along the body.  Double-click, right-click or Enter to finish.  Backspace: undo a "
@@ -37,13 +37,19 @@ HINTS = {
 }
 
 
+def tool_for(m):
+    """The tool a measurement belongs to."""
+    return ("fill" if m.get("fill") else "area") if m["kind"] == "area" else "body" if m.get("widths") else "length"
+
+
 class Canvas(QWidget):
     changed = Signal()               # a measurement was added, moved or removed
     picked = Signal()                # a different measurement was selected
     moving = Signal()                # something is being dragged (update the numbers)
     message = Signal(str)            # a short note for the bottom bar
     shown = Signal()                 # parts were hidden or shown
-    tool_done = Signal()             # a length was finished: back to the Edit tool
+    tool_done = Signal()             # a length was finished: now clicks change things instead of drawing
+    switch = Signal(str)             # something that belongs to another tool was picked
 
     def __init__(self, shape, style):
         super().__init__()
@@ -53,7 +59,7 @@ class Canvas(QWidget):
                         "level": 50, "bridge": True, "smooth": 0}
         self.auto, self.picking, self.marks = None, False, []      # see auto_measure.py
         self.namer = lambda tool, peek=False: "TL"           # main_window.py sets how names are chosen
-        self.tool = "edit"
+        self.tool, self.resting = "body", False              # resting: clicks change what is there, and draw nothing
         self.show_, self.hidden = dict(drawing.SHOW), False      # parts ticked on; hidden: see set_hidden
         self.pixmaps, self.image, self._gray = [], None, None
         self.scale, self.shift = 1.0, np.zeros(2)
@@ -239,15 +245,19 @@ class Canvas(QWidget):
         return self.items[self.selected] if self.selected is not None else None
 
     def fits(self, m):
-        """Does this measurement belong to the tool in use? Edit takes any."""
-        return {"edit": True, "length": m["kind"] == "length", "body": m["kind"] == "length",
+        """Can this be picked and changed now? While nothing is being drawn, anything can."""
+        return self.resting or self.belongs(m)
+
+    def belongs(self, m):
+        """Does this measurement belong to the tool in use?"""
+        return {"length": m["kind"] == "length", "body": m["kind"] == "length",
                 "area": m["kind"] == "area", "fill": bool(m.get("fill"))}[self.tool]
 
     def _match(self):
         """Selects something that belongs to the tool in use, or nothing."""
         m = self.current()
-        if m is None or not self.fits(m):
-            fitting = [i for i, m in enumerate(self.items) if self.fits(m)]
+        if m is None or not self.belongs(m):
+            fitting = [i for i, m in enumerate(self.items) if self.belongs(m)]
             with_widths = [i for i in fitting if self.tool == "body" and self.items[i].get("widths")]
             self.selected = (with_widths or fitting or [None])[-1]
 
@@ -257,8 +267,8 @@ class Canvas(QWidget):
             self._show_one()
             self.update()
             self.picked.emit()
-            if not self.fits(self.items[i]):
-                self.tool_done.emit()              # Edit shows the settings of anything
+            if not self.belongs(self.items[i]):
+                self.switch.emit(tool_for(self.items[i]))
 
     def edit(self, change):
         """Runs change(measurement) on the selected one, with undo. For a
@@ -300,9 +310,9 @@ class Canvas(QWidget):
         self._tell()
         return True
 
-    def set_tool(self, tool):
+    def set_tool(self, tool, resting=False):
         self.cancel()
-        self.tool, self.hover, self.ghost = tool, None, None
+        self.tool, self.resting, self.hover, self.ghost = tool, resting, None, None
         self._show_one()
         self._match()
         self.message.emit("")
@@ -416,7 +426,7 @@ class Canvas(QWidget):
         (position on it, place in the list of points), or None."""
         m = self.current()
         area_tool = self.tool in ("area", "fill") and m is not None and m["kind"] == "area"
-        if not (self.tool == "edit" or area_tool) or m is None or self.drawing or self.hidden or not self.show_["lines"]:
+        if not (self.resting or area_tool) or m is None or self.drawing or self.hidden or not self.show_["lines"]:
             return None
         spot, pts = self.to_image(at), np.array(m["points"])
         if m["kind"] == "area":
@@ -585,11 +595,11 @@ class Canvas(QWidget):
         if self.hidden == "all":
             self.message.emit("Everything is hidden. Press H to show it again.")
             return
-        if self.hidden and self.tool in ("edit", "fill") and self._touching(at) == self.selected:
-            self.message.emit(f"{self.current()['name'] or 'This'} is hidden. Press H to show it again.")
+        if self.hidden and (self.resting or self.tool == "fill") and self._touching(at) == self.selected:
+            self.message.emit("The markings are hidden. Press H to show them again.")
             return
         in_photo = np.all(spot >= 0) and np.all(spot <= self._size())
-        if self.tool == "edit":
+        if self.resting:
             found = self._touching(at)
             if found is not None:
                 self.select(found)
@@ -669,7 +679,7 @@ class Canvas(QWidget):
     def _aiming(self):
         """True when the next point's shape follows the mouse, in place of the
         usual mouse arrow."""
-        if self.image is None or self.tool == "edit" or self.picking or self.hidden == "all" or self._space or not self.inside:
+        if self.image is None or self.resting or self.picking or self.hidden == "all" or self._space or not self.inside:
             return False
         if (self.hover or self.ghost) and not self.drawing or self.grab and self.grab["moved"]:
             return False
@@ -686,7 +696,7 @@ class Canvas(QWidget):
         elif self._aiming():
             self.setCursor(Qt.BlankCursor)
         else:
-            self.setCursor(Qt.ArrowCursor if self.tool == "edit" else Qt.CrossCursor)
+            self.setCursor(Qt.ArrowCursor if self.resting else Qt.CrossCursor)
 
     def enterEvent(self, event):
         self.mouse, self.inside = self._at(event), True

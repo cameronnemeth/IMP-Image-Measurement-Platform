@@ -18,15 +18,15 @@ from PySide6.QtWidgets import (
     QTableWidgetItem, QTabWidget, QTextBrowser, QToolButton, QVBoxLayout, QWidget)
 
 from . import APP_NAME, __version__, open_files, preferences, theme
-from .canvas import HINTS, Canvas
+from .canvas import HINTS, Canvas, tool_for
 from .auto_measure import AutoMeasure
 from .core import compare, files, flight, model, quality, shape, species
 from .core import measurements as ms
-from .panels import ImageBar, MeasurePanel, PreferencesPanel, menu_button
+from .panels import AgeClass, ImageBar, MeasurePanel, PreferencesPanel, menu_button
 from .quality_panel import QualityPanel
 from .species_dialog import SpeciesDialog
 
-TOOLS = [("edit", "Edit", "V"), ("length", "Length", "L"), ("body", "Body condition", "B"),
+TOOLS = [("length", "Length", "L"), ("body", "Body condition", "B"),
          ("area", "Area", "A"), ("fill", "Fill blowhole", "F")]
 NAMES = {"length": ["TL"], "body": ["TL"], "area": ["Left", "Right"], "fill": ["Left", "Right"]}
 
@@ -41,7 +41,7 @@ pectoral fin hides the edge.</p>
 <ol>
 <li>Press <b>B</b>. Click the tip of the rostrum, the blowhole and the dorsal fin, then <b>double-click</b>
 the fluke notch. If the body is bent, add as many points as you need along the middle.</li>
-<li>Choose <b>Calf</b> or <b>Adult or juvenile</b> on the right. (Set for you when the day's sheet or the file name says.)</li>
+<li>Choose <b>Calf</b> or <b>Adult or juvenile</b> under Species, on the left. (Set for you when the day's sheet or the file name says.)</li>
 <li>The width handles start at the average body shape. Fix the ones that are furthest off first: the others
 follow. Handles you have placed turn red and are never moved for you. The two on the fluke (95%) affect nothing
 else.</li>
@@ -64,19 +64,19 @@ the slider, or drag its points. You can also outline it by hand with <b>A</b>.</
 <tr><td><b>Shift + drag</b></td><td>Move the photo around, never placing or moving a point. Dragging an empty part of
 the photo, or holding the middle button, works too</td></tr>
 <tr><td><b>Drag a point or handle</b></td><td>Move it, any time, even after saving</td></tr>
-<tr><td><b>Click the line</b></td><td>Add a point there, and drag it if you like (a + shows where). Works with the Edit, Area and Fill blowhole tools</td></tr>
+<tr><td><b>Click the line</b></td><td>Add a point there, and drag it if you like (a + shows where). Once something is drawn</td></tr>
 <tr><td><b>Right-click a point</b></td><td>Remove it (or press Delete with the mouse on it)</td></tr>
 <tr><td><b>Click a handle</b></td><td>White: lock it in where it is. Red: have it guessed again</td></tr>
 </table>
 <h2>Keys</h2>
 <table cellpadding=4>
-<tr><td><b>V L B A F</b></td><td>Edit, Length, Body condition, Area, Fill blowhole</td></tr>
+<tr><td><b>L B A F</b></td><td>Length, Body condition, Area, Fill blowhole</td></tr>
 <tr><td><b>Ctrl+Z, Ctrl+Y</b></td><td>Undo, redo</td></tr>
 <tr><td><b>Arrow keys</b></td><td>Nudge the point under the mouse by 1 pixel (Shift: 0.2)</td></tr>
 <tr><td><b>Delete</b></td><td>Remove the point under the mouse, or else the whole selected measurement</td></tr>
 <tr><td><b>Page Up, Page Down</b></td><td>Previous, next image</td></tr>
 <tr><td><b>Ctrl+S, Ctrl+Enter</b></td><td>Save, save and next</td></tr>
-<tr><td><b>H</b></td><td>Hide or show the selected measurement, to look underneath. Shift+H: all of them (the saved
+<tr><td><b>H</b></td><td>Hide or show the markings (the selected measurement, if there are several), to look underneath. Shift+H: all of them (the saved
 picture always shows everything)</td></tr>
 <tr><td><b>0</b></td><td>Show the whole photo</td></tr>
 </table>
@@ -152,10 +152,11 @@ class MainWindow(QMainWindow):
         self.canvas.message.connect(self._hint)
         self.canvas.auto = AutoMeasure(self.canvas)
         self.canvas.auto.said.connect(self._hint)
-        self.canvas.tool_done.connect(lambda: self.choose_tool("edit"))
+        self.canvas.tool_done.connect(lambda: self.choose_tool(self.canvas.tool, True))
+        self.canvas.switch.connect(lambda tool: self.choose_tool(tool, True))
         self.details.changed.connect(self._changed)
         self.quality.changed.connect(self._changed)
-        self.choose_tool("body")
+        self.choose_tool(preferences.open_in())
         self._changed()
         geometry = preferences.window_geometry()
         if geometry:
@@ -262,7 +263,12 @@ class MainWindow(QMainWindow):
         self.species.menu().aboutToShow.connect(lambda: self._species_menu(self.species.menu()))
         heading = QLabel("Species")
         heading.setProperty("role", "heading")
-        for w in (heading, self.species, self.progress, self.bar, self.only):
+        self.age = AgeClass()
+        self.age.picked.connect(self._picked_age)
+        for w in (heading, self.species, self.age):
+            lay.addWidget(w)
+        lay.addSpacing(6)
+        for w in (self.progress, self.bar, self.only):
             lay.addWidget(w)
         lay.addWidget(self.list, 1)
 
@@ -310,6 +316,13 @@ class MainWindow(QMainWindow):
             a.setCheckable(True)
             a.setChecked(mode == name)
             group.addAction(a)
+        menu.addSeparator()
+        inside, start = menu.addMenu("Open photos in"), QActionGroup(self)
+        for name, text, _ in TOOLS:
+            a = inside.addAction(text, lambda n=name: preferences.put("open_in", n))
+            a.setCheckable(True)
+            a.setChecked(preferences.open_in() == name)
+            start.addAction(a)
         menu.addSeparator()
         menu.addAction("Compare folder with MorphoMetriX...", lambda: self.compare_folder())
         menu.addAction("Compare with another folder...", self.compare_elsewhere)
@@ -371,7 +384,7 @@ class MainWindow(QMainWindow):
             return
         preferences.put("species", key)
         self._show_species()
-        self.canvas.options["group"] = self._group_of(self.image_path or "", self.details.camera)
+        self._set_age(*self._group_of(self.image_path or "", self.details.camera))
         self._fit_groups(self.canvas.items)
         for m in self.canvas.items:
             if m.get("widths"):
@@ -386,7 +399,8 @@ class MainWindow(QMainWindow):
     def _show_species(self):
         """Everything on screen that depends on the species."""
         self.shape.open(preferences.learned_file())
-        self.measure.show_groups()
+        self.age.build(species.now["groups"])
+        self.age.show_group(self.canvas.options["group"])
         self.quality.build()
         self.species.setText(species.now["name"])
 
@@ -400,9 +414,23 @@ class MainWindow(QMainWindow):
     @staticmethod
     def _group_of(path, camera):
         """From the file name, else the day's sheet, else the usual group. Never
-        carried over from the photo before."""
-        return (species.group_for(os.path.basename(path)) or species.group_for((camera or {}).get("role") or "")
-                or species.group_ids()[0])
+        carried over from the photo before. And where it came from."""
+        name, role = species.group_for(os.path.basename(path)), (camera or {}).get("role") or ""
+        if name:
+            return name, "From the file name"
+        if species.group_for(role):
+            return species.group_for(role), f"From the day's sheet ({role})"
+        return species.group_ids()[0], "Not in a sheet: check this" if path else ""
+
+    def _set_age(self, group, note=""):
+        self.canvas.options["group"] = group
+        self.age.show_group(group)
+        self.age.note.setText(note)
+        self.age.note.setVisible(bool(note))
+
+    def _picked_age(self, group):
+        self.measure.set_group(group)
+        self._set_age(group, "Chosen by you")
 
     def set_theme(self, mode):
         preferences.put("theme", mode)
@@ -416,13 +444,18 @@ class MainWindow(QMainWindow):
             b.setIcon(theme.tool_icon(name, theme.WHITE if b.isChecked() else theme.c("text")))
 
     # ---- Tools and names ----------------------------------------------------------------
-    def choose_tool(self, tool):
+    def choose_tool(self, tool, rest=None):
+        """rest: clicks change what is there instead of drawing something new.
+        Body condition does that by itself once there is a length."""
+        chosen = rest is None
+        if chosen:
+            rest = tool == "body" and any(m["kind"] == "length" for m in self.canvas.items)
         self.tools[tool].setChecked(True)
-        self.canvas.set_tool(tool)
+        self.canvas.set_tool(tool, rest)
         self._tool_icons()
         self._show_name()
         self._hint("")
-        if tool in ("length", "body"):
+        if chosen and tool in ("length", "body"):
             self.canvas.auto.start(tool)
         else:
             self.canvas.auto.stop()
@@ -430,10 +463,24 @@ class MainWindow(QMainWindow):
     def _hint(self, text):
         if not text and self.canvas.auto.text:
             text = self.canvas.auto.text
-        if not text and self.canvas.tool == "body" and model.why_not(preferences.model_folders()) == "no library":
+        if not text and self.canvas.tool == "body" and not self.canvas.resting and model.why_not(preferences.model_folders()) == "no library":
             text = "To have whales measured automatically, close the app and double-click update.bat.  " + species.how_to_click()
-        self.hint.setText(text or (species.how_to_click() + " " if self.canvas.tool == "body" else "") +
-                          HINTS[self.canvas.tool])
+        tool, resting = self.canvas.tool, self.canvas.resting
+        if not text and resting:
+            text = HINTS[""] + ("" if tool == "body" else f"  To draw another, choose {self.tools[tool].text()} again.")
+        self.hint.setText(text or (species.how_to_click() + " " if tool == "body" else "") + HINTS[tool])
+
+    def _settle(self):
+        """After undo, redo or delete: ready to measure again when the length is
+        gone, and to change it when it is back."""
+        c = self.canvas
+        if c.tool not in ("length", "body") or c.drawing or c.auto.state == "measuring":
+            return
+        lengths = any(m["kind"] == "length" for m in c.items)
+        if c.resting and not lengths:
+            self.choose_tool(c.tool)
+        elif not c.resting and lengths and (c.tool == "body" or c.auto.state):
+            self.choose_tool(c.tool, True)
 
     def _next_name(self, tool):
         """The first usual name not used yet in this image."""
@@ -453,8 +500,8 @@ class MainWindow(QMainWindow):
     def _show_name(self):
         tool = self.canvas.tool
         for w in (self.name, self.name_label):
-            w.setVisible(tool != "edit")
-        if tool != "edit":
+            w.setVisible(not self.canvas.resting)
+        if not self.canvas.resting:
             self.name.clear()
             self.name.addItems(NAMES[tool])
             self.name.setCurrentText(self.names.get(tool) or self._next_name(tool))
@@ -617,7 +664,10 @@ class MainWindow(QMainWindow):
         except OSError:
             self.measure.old = {}
         self.canvas.hidden = False
-        self.canvas.options["group"] = self._group_of(path, camera)
+        self._set_age(*self._group_of(path, camera))
+        saved = next((m["widths"]["group"] for m in items if m.get("widths")), None)
+        if saved:
+            self._set_age(saved, "Saved with this whale")
         self.details.set(details)
         self.quality.set(scores)
         self.details.show_size(image.width(), image.height())
@@ -629,7 +679,13 @@ class MainWindow(QMainWindow):
         self.saved = self._state()
         self.measure.refresh()
         self._select_row()
-        self.choose_tool("edit" if items else ("body" if self.canvas.tool == "edit" else self.canvas.tool))
+        tool = preferences.open_in()
+        if tool in ("length", "body") and items:             # measured before: ready to change, nothing is measured by itself
+            first = next((m for m in items if m["kind"] == "length"), items[0])
+            self.canvas.selected = next(i for i, m in enumerate(items) if m is first)
+            self.choose_tool(tool_for(first), True)
+        else:
+            self.choose_tool(tool)
         self._changed()
         self._hint(note)
         self.canvas.setFocus()
@@ -805,7 +861,6 @@ class MainWindow(QMainWindow):
         if n:
             widths_are = self._ask_guesses(n, total)
             if widths_are == "back":
-                self.choose_tool("edit")
                 self.canvas.select(next(i for i, m in enumerate(items) if ms.guessed([m])[0]))
                 self._hint("White handles are still guesses. Click one to lock it in, or drag it to the edge of the body.")
                 return False
@@ -898,6 +953,7 @@ class MainWindow(QMainWindow):
 
     # ---- Keeping the window up to date --------------------------------------------------------------
     def _changed(self):
+        self._settle()
         self._show_name()
         self._title()
         self.tabs.setTabText(self.tabs.indexOf(self.quality), "Quality check" + (" \u2713" if self.quality.done() else ""))

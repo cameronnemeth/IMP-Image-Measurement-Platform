@@ -16,6 +16,8 @@
 # =============================================================================
 
 import csv
+import json
+import os
 
 import cv2
 import numpy as np
@@ -27,6 +29,9 @@ MAX_LENGTH_ERROR = 1.0       # %
 
 class Problem(Exception):
     """Why a whale is left out."""
+
+
+READER = 3                         # goes up when points are read better: whales read before are then read again
 
 
 def open_image(path):
@@ -44,6 +49,8 @@ def read_csv(path):
         for row in csv.reader(f):
             if len(row) >= 3:
                 (details if row[2] == "Metadata" else pixels if row[2] == "Pixels" else {})[row[0]] = row[1]
+    if "TL" not in pixels and "" in pixels:                # the length was never given a name: the only one is TL
+        pixels = {"TL" + k if k == "" or k.startswith("_w") else k: v for k, v in pixels.items()}
     try:
         length, widths = float(pixels["TL"]), np.array([float(pixels[f"TL_w{p}.0"]) for p in PERCENT])
     except (KeyError, ValueError):
@@ -51,6 +58,16 @@ def read_csv(path):
     if length <= 0 or (widths <= 0).any():
         raise Problem("the .csv has a length or width of 0")
     return length, widths, details
+
+
+def tail_first(length, widths):
+    """Was it measured from the fluke notch to the rostrum? Then its widths look
+    more like the average whale the other way around."""
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "whale_morphology", "resources", "average_shape.json")
+    with open(path, encoding="utf-8") as f:
+        usual = np.array(json.load(f)["adult"]["mean"])
+    mine = np.asarray(widths) / length
+    return np.abs(mine[::-1] - usual).mean() < np.abs(mine - usual).mean()
 
 
 def _photo_in_window(picture):
@@ -187,11 +204,11 @@ def _body_line(black, a, b, length):
         at.append(int(m[at[-1]]))
     line = places[np.arange(19), at[::-1]]
     ends = []
-    for p, before in ((line[0], line[1]), (line[-1], line[-2])):      # each end is one step further on
+    for p, before in ((line[0], line[2]), (line[-1], line[-3])):      # each end is one step further on, nearly straight ahead
         way = np.arctan2(*(p - before)[::-1])
-        turn = np.radians(np.arange(-40, 40.5, 0.5))
+        turn = np.radians(np.arange(-25, 25.5, 0.5))
         q = p + step * np.stack([np.cos(way + turn), np.sin(way + turn)], 1)
-        dark = _dark_between(black, np.broadcast_to(p, q.shape), q, n=24) - 0.004 * np.degrees(turn) ** 2 / 10
+        dark = _dark_between(black, np.broadcast_to(p, q.shape), q, n=24) - 0.0015 * np.degrees(turn) ** 2
         ends.append(q[dark.argmax()])
     return np.vstack([ends[0], line, ends[1]])
 
@@ -228,12 +245,19 @@ def read(picture_path, photo_path, csv_path):
     line = _body_line(black, a, b, length / scale)
     way = line[2:] - line[:-2]
     side = np.sign([way[:, 0] * p[:, 1] - way[:, 1] * p[:, 0] for p in (a - line[1:-1], b - line[1:-1])])
+    swapped = side[0] != np.sign(side[0].sum())            # the right two circles, but the wrong way around
+    if swapped.sum() <= 4:
+        a[swapped], b[swapped] = b[swapped], a[swapped].copy()
+        side[:, swapped] = side[::-1, swapped]
     if not ((side[0] == side[0][0]) & (side[1] == -side[0][0])).all():
         raise Problem("left and right are mixed up at some widths")
     got = np.hypot(*np.diff(line, axis=0).T).sum() / (length / scale) * 100 - 100
     if abs(got) > MAX_LENGTH_ERROR:
         raise Problem(f"the length doesn't match the .csv ({got:+.1f}%)")
     photo_at = lambda p: p @ to.T + shift
-    return {"line": photo_at(line), "side_a": photo_at(a), "side_b": photo_at(b), "length": length, "widths": widths,
+    turned = bool(tail_first(length, widths))
+    if turned:
+        line, a, b, widths, off = line[::-1], a[::-1], b[::-1], widths[::-1], off[::-1]
+    return {"turned": turned, "line": photo_at(line), "side_a": photo_at(a), "side_b": photo_at(b), "length": length, "widths": widths,
             "scale": scale, "radius": radius, "width_error": off * scale, "length_error": got,
             "image_size": [photo.shape[1], photo.shape[0]]}

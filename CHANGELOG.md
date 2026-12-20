@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.10.0
+
+- Age class (calf or adult) is under Species, on a colored background, and says where it came from
+- No Edit tab any more: points can be changed in every tool. Once a whale is measured, clicking empty water draws nothing.
+  To draw another line, choose Length
+- Settings wheel: "Open photos in" sets the tool photos open in. Body condition is the usual one
+- "Hide markings (H)". "Others follow" only shows for whales drawn by hand, because the model's points stay put
+- Whales measured from tail to head in MorphoMetriX are recognized, and turned around for training
+- MorphoMetriX whales that were left out because left and right were swapped at a few widths can be used
+
+## 0.9.1
+
+Only the training scripts changed:
+- A photo that is already in the training data is recognized under any name, size or file type, and left out
+- MorphoMetriX results without a name for the length, and files with names such as `m (1).csv`, can be used
+- Calf or adult is taken from any photogrammetry sheet in the folder you choose
+- 17 flights were picked at random for testing, beside January 28
+- The rostrum was read slightly wrong from a few MorphoMetriX pictures. Whales added before are read again by themselves
+
 ## 0.9.0
 
 - Whales are measured automatically: choose Body condition (or Length), and the trained model finds the whale and places the
