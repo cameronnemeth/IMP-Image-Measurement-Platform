@@ -50,7 +50,7 @@ If the app says a library is missing, close it and double-click `update.bat`.
 
 Double-click `check_results.bat` whenever you like. It reads your hand measurements in `D:\whale_morphology\model_performance\manual_measurements` and writes:
 
-- `Morphometrix_comparison\summary.txt`: this app against MorphoMetriX, on the same photos
+- `Morphometrix_comparison\morphometrix_vs_app_summary.txt`: this app against MorphoMetriX, on the same photos
 - `model_performance\summary_humpback_N.txt`: the newest model against you, with no help. `all_models.csv` has one line per model
 
 ## Training data

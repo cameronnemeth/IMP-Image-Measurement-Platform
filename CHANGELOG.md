@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.6
+
+Only check_results.bat changed:
+- Clearer names: TL_diff_percent, widths_mean_abs_diff_percent, widths_mean_diff_percent, widths_max_abs_diff_percent,
+  model_confidence. Each summary explains the columns
+- The model's results list each quality score, their total and the worst
+- all_models.csv: median and mean instead of "typical" and "average"
+- Morphometrix_comparison: the files start with morphometrix_vs_app_
+
 ## 0.12.5
 
 - One whale found: it is measured, whatever the sheet says (in the app and in "Measure a whole folder"). Check it when you review
