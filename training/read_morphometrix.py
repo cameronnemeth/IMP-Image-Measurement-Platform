@@ -63,7 +63,7 @@ def read_csv(path):
 def tail_first(length, widths):
     """Was it measured from the fluke notch to the rostrum? Then its widths look
     more like the average whale the other way around."""
-    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "whale_morphology", "resources", "average_shape.json")
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "imp_app", "resources", "average_shape.json")
     with open(path, encoding="utf-8") as f:
         usual = np.array(json.load(f)["adult"]["mean"])
     mine = np.asarray(widths) / length

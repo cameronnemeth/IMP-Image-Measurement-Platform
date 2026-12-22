@@ -1,6 +1,8 @@
-# whale_morphology
+<img src="imp_app/resources/icon.png" width="140" align="right" alt="IMP logo">
 
-Measure length, body condition (widths) and areas of whales in drone images. (Placeholder name.)
+# IMP: Image Measurement Platform
+
+Measure length, body condition (widths) and areas of whales in drone images. Called whale_morphology before version 0.13.
 
 ## First time only (Windows)
 
@@ -16,7 +18,7 @@ Measure length, body condition (widths) and areas of whales in drone images. (Pl
 
 ## Running it
 
-Open `whale_morphology/main.py` in Positron and press Run. In the app, ⚙ → How to use lists every step, mouse action and key.
+Open `imp_app/main.py` in Positron and press Run. In the app, ⚙ → How to use lists every step, mouse action and key.
 
 Mac: use `python3 -m venv .venv` and `.venv/bin/python -m pip install -e .`
 
@@ -28,7 +30,7 @@ For `NAME.png`, next to the image:
 |---|---|
 | `NAME.m.csv` | Measurements, in the same layout as MorphoMetriX 2 |
 | `NAME.m-measurements.png` | The full-size image with the lines drawn on it |
-| `NAME.whale_morphology` | Every point. Double-click it to reopen the photo and change them (start the app once first, so Windows knows the file) |
+| `NAME.imp` | Every point (`NAME.whale_morphology` before 0.13: those still open). Double-click it to reopen the photo and change them (start the app once first, so Windows knows the file) |
 
 It always asks before replacing an existing `.csv`. Files from MorphoMetriX are moved to `replaced_measurements`, never deleted.
 
@@ -55,7 +57,7 @@ Double-click `check_results.bat` whenever you like. It reads your hand measureme
 
 ## Training data
 
-Files belong together when they have the same name (`photo.jpg`, `photo.whale_morphology`, `photo.m.csv`). They can be in different folders.
+Files belong together when they have the same name (`photo.jpg`, `photo.imp`, `photo.m.csv`). They can be in different folders.
 
 - **Add to training...** (under the list of photos) shows on the computer that has `D:\whale_morphology\training_data`. Choose a folder; everything inside it is searched. Nothing in it is changed. Then run `train.bat` whenever you want a new model.
 - **Export for training...** is for everyone else. It makes one folder to send, with a folder for each species in it. **Add to training** can read that folder as it is.
@@ -87,6 +89,6 @@ If none is found, the usual drone in the Drone menu is assumed (Astro with APS-C
 
 ## Making the app to share
 
-Once: `.venv\Scripts\python -m pip install -e .[build]`. Then double-click `build_windows.bat`. It makes `dist\whale_morphology-<version>-Windows.zip`: unzip it anywhere and double-click `whale_morphology.exe`.
+Once: `.venv\Scripts\python -m pip install -e .[build]`. Then double-click `build_windows.bat`. It makes `dist\IMP-<version>-Windows.zip`: unzip it anywhere and double-click `IMP.exe`.
 
-For a release, change the version in `whale_morphology/__init__.py` and `pyproject.toml`, add to `CHANGELOG.md`, commit and push, then publish a release on GitHub. It builds the Windows and Mac downloads itself.
+For a release, change the version in `imp_app/__init__.py` and `pyproject.toml`, add to `CHANGELOG.md`, commit and push, then publish a release on GitHub. It builds the Windows and Mac downloads itself.

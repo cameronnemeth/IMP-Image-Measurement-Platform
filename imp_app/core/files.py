@@ -6,7 +6,8 @@
 #                             the lab's MorphoMetriX ones, so existing scripts
 #                             can read them
 #   NAME.m-measurements.png   the full-size image with the lines drawn on it
-#   NAME.whale_morphology     every point, so it can be reopened and changed:
+#   NAME.imp                  every point, so it can be reopened and changed
+#                             (NAME.whale_morphology before version 0.13):
 #                             double-click it. (A text file in JSON format,
 #                             and what a trained AI would learn from later)
 #
@@ -31,8 +32,9 @@ from .. import APP_NAME
 
 IMAGE_TYPES = (".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp")
 OLD_FOLDER = "replaced_measurements"
-ENDING = "." + APP_NAME            # of the points file
-OLD_ENDINGS = ("-points.json",)    # of points files from earlier versions (if the app is renamed, add .whale_morphology)
+ENDING = "." + APP_NAME.lower()    # of the points file: .imp
+LEGACY = ".whale_morphology"       # this app's points files before 0.13: replaced by .imp when saved again
+OLD_ENDINGS = (LEGACY, "-points.json")    # of points files from earlier versions: they still open
 
 
 def stem(image):
@@ -46,7 +48,12 @@ def output_paths(base):
 
 def old_paths(base):
     """The names used before 0.5, and by MorphoMetriX without the .m"""
-    return [base + ".csv", base + "-measurements.png", *(base + e for e in OLD_ENDINGS)]
+    return [base + ".csv", base + "-measurements.png", base + "-points.json"]
+
+
+def own_files(base):
+    """This app's files of an image, with the points file under its old name."""
+    return [*output_paths(base).values(), base + LEGACY]
 
 
 def natural(name):
@@ -122,13 +129,13 @@ def status(image):
 
 def existing(base):
     """Measurement files that already exist, including ones with older names."""
-    return [p for p in [*output_paths(base).values(), *old_paths(base)] if os.path.exists(p)]
+    return [p for p in [*output_paths(base).values(), *old_paths(base), base + LEGACY] if os.path.exists(p)]
 
 
 def is_ours(csv_path):
     """Was this .csv saved by this app? Then its points are next to it."""
     if csv_path.lower().endswith(".m.csv"):
-        return os.path.exists(csv_path[:-6] + ENDING)
+        return os.path.exists(csv_path[:-6] + ENDING) or os.path.exists(csv_path[:-6] + LEGACY)
     return any(os.path.exists(csv_path[:-4] + e) for e in OLD_ENDINGS)
 
 
@@ -191,7 +198,9 @@ def set_aside(base):
     replaced_measurements: MorphoMetriX's, and any with older names. Files
     this app saved under the same names are simply replaced."""
     paths, old = output_paths(base), old_paths(base)
-    if not os.path.exists(paths["points"]):
+    if os.path.exists(base + LEGACY):                     # saved before 0.13: the same app's file, now .imp
+        os.remove(base + LEGACY)
+    elif not os.path.exists(paths["points"]):
         old += [paths["csv"], paths["picture"]]
     moved = []
     for path in old:

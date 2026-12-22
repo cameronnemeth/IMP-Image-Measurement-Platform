@@ -9,10 +9,10 @@ cv2 = pytest.importorskip("cv2")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "training"))
 import add_to_training as add
 import read_morphometrix as mm
-from whale_morphology.core import collect
+from imp_app.core import collect
 
 
-with open(os.path.join(os.path.dirname(mm.__file__), "..", "whale_morphology", "resources", "average_shape.json")) as f:
+with open(os.path.join(os.path.dirname(mm.__file__), "..", "imp_app", "resources", "average_shape.json")) as f:
     USUAL = np.array(json.load(f)["adult"]["mean"])
 
 

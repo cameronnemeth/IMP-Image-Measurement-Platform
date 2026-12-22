@@ -1,8 +1,8 @@
 # Measure a whole folder: which whale it takes, and what it saves.
 import numpy as np
 
-from whale_morphology import batch
-from whale_morphology.core import species
+from imp_app import batch
+from imp_app.core import species
 
 species.use(species.HUMPBACK)
 
@@ -33,9 +33,9 @@ def test_measuring_a_folder_in_the_window(tmp_path, monkeypatch):
     from PySide6.QtWidgets import QMessageBox
 
     import test_window
-    from whale_morphology import main_window
-    from whale_morphology.core import files, model
-    from whale_morphology.core import measurements as ms
+    from imp_app import main_window
+    from imp_app.core import files, model
+    from imp_app.core import measurements as ms
     win = next(test_window.win.__wrapped__(tmp_path, monkeypatch))
     photos = sorted(files.list_images(str(tmp_path / "photos")))
     monkeypatch.setattr(model, "why_not", lambda folders: "")
@@ -59,7 +59,7 @@ def test_measuring_a_folder_in_the_window(tmp_path, monkeypatch):
     assert [r["status"] for r in results.values()] == ["measured", "ask"]
     assert "1 of 2" in shown[-1] and "probably the mother" in shown[-1]
     assert files.status(photos[0]) == "unchecked" and win.only.isChecked() and "1 not checked" in win.progress.text()
-    with open(files.stem(photos[0]) + ".whale_morphology") as f:
+    with open(files.stem(photos[0]) + ".imp") as f:
         assert json.load(f)["measured_by"] == "model, not checked"
     # Checked and saved by a person: now done
     win._load(photos[0])

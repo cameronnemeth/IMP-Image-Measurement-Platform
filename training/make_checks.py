@@ -11,7 +11,7 @@
 #
 #   Morphometrix_comparison    does the app measure the same as MorphoMetriX?
 #     Morphometrix             photo, measured photo and .csv
-#     whale_morphology         the app's four files, copied from
+#     IMP                      the app's four files, copied from
 #                              manual_measurements once they are measured
 #
 # The photos are all the test whales from the random flights, all of January
@@ -28,7 +28,7 @@ import shutil
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from whale_morphology.core import collect  # noqa: E402
+from imp_app.core import collect  # noqa: E402
 
 HOW_MANY = 100
 TEST_DAY, NEW_DAY = "20260128", "2026.01.19."
@@ -66,7 +66,7 @@ def make(home, extra, say=print):
     say(f"{len(flights)} test whales from the random flights, {len(new)} photos from January 19, {len(more)} test whales from January 28")
 
     manual, morpho = os.path.join(check, "manual_measurements"), os.path.join(compare, "Morphometrix")
-    for folder in (manual, morpho, os.path.join(compare, "whale_morphology")):
+    for folder in (manual, morpho, os.path.join(compare, "IMP")):
         os.makedirs(folder, exist_ok=True)
     sheets = sheet_rows([extra] + sorted({os.path.dirname(os.path.dirname(r["photo_from"])) for r in more + flights}))
     rows, problems = [], []

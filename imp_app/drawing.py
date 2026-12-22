@@ -218,9 +218,28 @@ def role(p, text, at, middle):
 
 
 def whales(p, found):
-    """Marks the whales you can choose from: (rostrum, notch) of each."""
-    for a, b in found:
-        size = float(np.hypot(*(b - a)))
-        for width, color in ((0.34 * size, QColor(0, 150, 130, 70)), (3, QColor(255, 255, 255, 230))):
-            p.setPen(QPen(color, width, Qt.SolidLine, Qt.RoundCap))
-            p.drawLine(QPointF(*a), QPointF(*b))
+    """Marks the whales you can choose from, (rostrum, notch) of each, without
+    covering them: so you can see which one lies best for measuring. A short
+    bar just past each end, and a number past the head."""
+    f = QFont()
+    f.setPointSizeF(12)
+    f.setBold(True)
+    p.setFont(f)
+    for i, (a, b) in enumerate(found, 1):
+        a, b = np.asarray(a, float), np.asarray(b, float)
+        size = float(np.hypot(*(b - a))) or 1.0
+        along = (b - a) / size
+        side = np.array([-along[1], along[0]])
+        reach = 0.1 * size + 6                             # a short bar across each end, just past the whale
+        for end, out in ((a, -along), (b, along)):
+            tip = end + out * (0.03 * size + 8)
+            for pen in (QPen(QColor(0, 0, 0, 150), 6, Qt.SolidLine, Qt.RoundCap), QPen(QColor(255, 255, 255, 235), 3, Qt.SolidLine, Qt.RoundCap)):
+                p.setPen(pen)
+                p.drawLine(QPointF(*(tip + side * reach)), QPointF(*(tip - side * reach)))
+        head = a - along * (0.03 * size + 8 + 26)          # the number: past the head, in the water
+        rect = QRectF(head[0] - 15, head[1] - 15, 30, 30)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(0, 60, 51, 220))
+        p.drawEllipse(rect)
+        p.setPen(QColor("white"))
+        p.drawText(rect, Qt.AlignCenter, str(i))

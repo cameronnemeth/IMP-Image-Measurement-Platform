@@ -3,7 +3,7 @@
 # =============================================================================
 # Run this file. It asks for a folder, looks through it and everything inside
 # it, and adds every measured whale it finds:
-#   - measured in this app:     photo + NAME.whale_morphology
+#   - measured in this app:     photo + NAME.imp (.whale_morphology before 0.13)
 #   - measured in MorphoMetriX: photo + NAME.m.csv + NAME.m-measurements.png
 # The files only need the same NAME. They can be in different folders of the
 # folder you choose (such as measurement_files and measurement).
@@ -43,8 +43,8 @@ sys.path[:0] = [HERE, os.path.dirname(HERE)]
 
 import read_morphometrix as mm
 from held import OTHER_PHOTO, SAME_PHOTO, Held, flight_of, seen_as
-from whale_morphology.core import collect, flight, species
-from whale_morphology.core.collect import nearest, read_table, sheet_roles, write_table
+from imp_app.core import collect, flight, species
+from imp_app.core.collect import nearest, read_table, sheet_roles, write_table
 
 TRAINING = r"D:\whale_morphology\training_data"
 SPECIES = "humpback"              # for MorphoMetriX files, which don't say

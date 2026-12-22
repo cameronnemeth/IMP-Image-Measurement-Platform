@@ -12,6 +12,7 @@ if not exist ".venv\Scripts\python.exe" (
     exit /b 1
 )
 
+.venv\Scripts\python -m pip uninstall -y whale_morphology >nul 2>&1
 .venv\Scripts\python -m pip install -e .
 if errorlevel 1 (
     echo.

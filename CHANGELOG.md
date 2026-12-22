@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.13.0: the app is now IMP
+
+- New name and logo: IMP, Image Measurement Platform. The code folder is now `imp_app` (was `whale_morphology`), and the
+  app saves `NAME.imp` (was `NAME.whale_morphology`). Old `.whale_morphology` files still open and still count for training
+  and the checks; saving one again replaces it with `.imp`. Your settings are copied over the first time
+- After updating: run update.bat once, then delete the old `whale_morphology` folder inside the GitHub folder
+  (not D:\whale_morphology, where the data is: that keeps its name)
+- Choosing a whale: nothing covers the whales any more, so you can see which one lies best. Brackets just past each end
+  and a number beside each whale
+
 ## 0.12.6
 
 Only check_results.bat changed:

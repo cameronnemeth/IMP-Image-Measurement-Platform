@@ -23,6 +23,7 @@ dist/
 *-measurements.png
 *-points.json
 *.whale_morphology
+*.imp
 *.m.csv
 replaced_measurements/
 

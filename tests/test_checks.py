@@ -52,7 +52,7 @@ def test_setting_up(tmp_path):
     check, compare = home / "model_performance", home / "Morphometrix_comparison"
     names = {r["name"] for r in rows}
     assert "2026.01.19.01.01" in names and len(names) == len(os.listdir(check / "manual_measurements")) == 4
-    assert len(os.listdir(compare / "Morphometrix")) == 9 and not os.listdir(compare / "whale_morphology")
+    assert len(os.listdir(compare / "Morphometrix")) == 9 and not os.listdir(compare / "IMP")
     assert next(r for r in rows if r["day"] == "20260119")["role"] == "calf"
     assert "0.005" in (check / "photogrammetry_sheet.csv").read_text(encoding="utf-8-sig")
     assert make_checks.make(str(home), str(extra), quiet) is None

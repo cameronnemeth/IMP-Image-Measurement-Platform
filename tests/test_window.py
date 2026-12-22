@@ -11,9 +11,9 @@ from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from whale_morphology import main_window, theme
-from whale_morphology.core import files
-from whale_morphology.core import measurements as ms
+from imp_app import main_window, theme
+from imp_app.core import files
+from imp_app.core import measurements as ms
 
 
 @pytest.fixture
@@ -94,7 +94,7 @@ def test_body_condition_from_start_to_reopened(win):
     moved = ms.widths(m)
     assert win.save() and not win.unsaved()
     folder = os.path.dirname(win.image_path)
-    assert {"whale_1.m.csv", "whale_1.m-measurements.png", "whale_1.whale_morphology"} <= set(os.listdir(folder))
+    assert {"whale_1.m.csv", "whale_1.m-measurements.png", "whale_1.imp"} <= set(os.listdir(folder))
     assert QImage(os.path.join(folder, "whale_1.m-measurements.png")).width() == 1600
     win.step(1)
     assert win.image_path.endswith("Calf.png") and win.canvas.options["group"] == "calf"
@@ -540,7 +540,7 @@ def test_files_from_earlier_versions(win):
 
 
 def test_handing_a_file_to_the_open_window(win):
-    from whale_morphology import open_files
+    from imp_app import open_files
     measure(win)
     assert win.save()
     saved = win.base + files.ENDING
@@ -554,7 +554,7 @@ def test_handing_a_file_to_the_open_window(win):
 
 
 def test_windows_learns_the_file_type():
-    from whale_morphology import open_files
+    from imp_app import open_files
 
     class Registry:
         HKEY_CURRENT_USER, REG_SZ, values = 1, 1, {}
@@ -568,7 +568,7 @@ def test_windows_learns_the_file_type():
             self.values[place] = text
     r = Registry()
     assert open_files.register(r) and not open_files.register(r)   # the second time there is nothing to do
-    kind = r.values["Software\\Classes\\.whale_morphology"]
+    kind = r.values["Software\\Classes\\.imp"]
     run = r.values[f"Software\\Classes\\{kind}\\shell\\open\\command"]
     assert run.endswith('main.py" "%1"') and os.path.isfile(run.split('"')[3])
     assert os.path.isfile(r.values[f"Software\\Classes\\{kind}\\DefaultIcon"])
@@ -642,7 +642,7 @@ def test_quality_check(win):
 
 
 def test_old_yellow_is_replaced(win):
-    from whale_morphology import preferences
+    from imp_app import preferences
     old = preferences.style()
     old["widths"].update(placed="#FFEE46", hidden="#D01317", size=11)
     old["line"]["points"] = "#003C33"
@@ -661,8 +661,8 @@ def test_whale_is_not_carried_over(win):
 
 
 def test_new_species(win):
-    from whale_morphology.core import species
-    from whale_morphology.species_dialog import SpeciesDialog
+    from imp_app.core import species
+    from imp_app.species_dialog import SpeciesDialog
     measure(win)
     assert win.save()                                              # a humpback
     box = SpeciesDialog(win)
@@ -697,8 +697,8 @@ def test_new_species(win):
 
 
 def test_changing_a_species_keeps_its_groups(win):
-    from whale_morphology.core import species
-    from whale_morphology.species_dialog import SpeciesDialog
+    from imp_app.core import species
+    from imp_app.species_dialog import SpeciesDialog
     d = species.blank("Minke whale")
     box = SpeciesDialog(win, d)
     box.groups.setText("Calf, Adult")
@@ -708,7 +708,7 @@ def test_changing_a_species_keeps_its_groups(win):
 
 
 def test_drone_menu(win):
-    from whale_morphology import preferences
+    from imp_app import preferences
     bar = win.details
     menu = lambda: (bar._drone_menu(), [a.text() for a in bar.drones.menu().actions() if a.text()])[1]
 
@@ -744,7 +744,7 @@ def test_drone_menu(win):
 
 def test_quality_definitions_and_photos(win):
     from PySide6.QtGui import QPixmap
-    from whale_morphology.core import quality, species
+    from imp_app.core import quality, species
     q = win.quality
     for c in quality.checks():
         assert not QPixmap(species.picture(c["picture"])).isNull()
@@ -858,7 +858,7 @@ class PretendModel:
 @pytest.fixture
 def auto(win, monkeypatch):
     """The window with a pretend model. auto() opens a photo and waits until it is measured."""
-    from whale_morphology.core import model
+    from imp_app.core import model
     about = {"name": "humpback_9", "species": "humpback", "find": [768, 448], "points": [1024, 448], "ends": [0.1, 0.9],
              "run": [PretendModel("find"), PretendModel("points")]}
     monkeypatch.setattr(model, "load", lambda folders: about)
@@ -983,7 +983,7 @@ def test_paging_past_photos_measures_nothing(win, auto):
 
 
 def test_a_failing_model_leaves_you_to_draw(win, auto, monkeypatch):
-    from whale_morphology.core import model
+    from imp_app.core import model
     monkeypatch.setattr(model, "whales", lambda *a: 1 / 0)
     auto()
     assert "by hand" in win.hint.text()
@@ -992,7 +992,7 @@ def test_a_failing_model_leaves_you_to_draw(win, auto, monkeypatch):
 
 
 def test_newest_model_is_used(tmp_path):
-    from whale_morphology.core import model
+    from imp_app.core import model
     for name in ("humpback_2", "humpback_10", "humpback_11", "practice", "pilot_whale_3"):
         (tmp_path / name).mkdir()
         for f in ("find.onnx", "points.onnx", "model.json"):
@@ -1047,7 +1047,7 @@ def test_age_class(win):
 
 
 def test_photos_open_in_the_tool_you_choose(win):
-    from whale_morphology import preferences
+    from imp_app import preferences
     assert win.canvas.tool == "body"
     measure(win)
     assert win.save()
@@ -1104,7 +1104,7 @@ def test_turning_by_itself_and_grabbing_the_edge(win):
 
 
 def test_the_model_uses_your_line_type():
-    from whale_morphology.core import model
+    from imp_app.core import model
     seen = {"line": np.stack([np.linspace(0, 1000, 21), np.full(21, 50.0)], 1), "sure": 0.99}
     assert model.measurement(seen, "TL", 20, "adult", {"name": "x"}, False, "bezier")["line"] == "bezier"
 
@@ -1120,3 +1120,21 @@ def test_turning_again_for_another_whale(win):
     win.canvas.turn()                                     # R: back to the photo as it is
     win.canvas.auto_turn()                                # the same whale: stays as you left it
     assert win.canvas.angle == 0
+
+
+def test_files_from_before_the_new_name(win):
+    """A .whale_morphology file (before IMP) opens, counts as measured, and is replaced by .imp when saved again."""
+    measure(win)
+    win._ask_guesses = lambda n, total: "checked"
+    assert win.save()
+    base = files.stem(win.image_path)
+    os.rename(base + ".imp", base + ".whale_morphology")
+    assert files.status(win.image_path) == "app"
+    from imp_app.core import collect
+    assert os.path.basename(win.image_path)[:-4] in collect.find_files(os.path.dirname(win.image_path))[1]
+    win._load(win.image_path)
+    assert win.canvas.items
+    win.canvas.items[0]["points"][1][1] += 3
+    assert win.save()
+    assert os.path.isfile(base + ".imp") and not os.path.exists(base + ".whale_morphology")
+    assert not os.path.isdir(os.path.join(os.path.dirname(base), files.OLD_FOLDER))

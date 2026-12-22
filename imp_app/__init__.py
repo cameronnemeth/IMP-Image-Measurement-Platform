@@ -1,5 +1,5 @@
 # =============================================================================
-# whale_morphology/__init__.py
+# imp_app/__init__.py: IMP, Image Measurement Platform
 # =============================================================================
 # Tells Python this folder is a package (code files that belong together).
 #   main.py          start here
@@ -16,5 +16,6 @@
 #   core/            the maths and files (no window needed)
 # =============================================================================
 
-__version__ = "0.12.6"          # keep the same as "version" in pyproject.toml
-APP_NAME = "whale_morphology"  # placeholder name: change it here
+__version__ = "0.13.0"          # keep the same as "version" in pyproject.toml
+APP_NAME = "IMP"                 # Image Measurement Platform
+OLD_NAME = "whale_morphology"    # its name before 0.13: old settings and files still work

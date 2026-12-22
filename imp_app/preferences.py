@@ -2,8 +2,9 @@
 # preferences.py: what the app remembers on your computer (not your data)
 # =============================================================================
 # Kept in a small text file that you never need to open:
-#   Windows: C:\Users\<you>\AppData\Roaming\whale_morphology\whale_morphology.ini
-#   Mac:     ~/.config/whale_morphology/whale_morphology.ini
+#   Windows: C:\Users\<you>\AppData\Roaming\IMP\IMP.ini
+#   Mac:     ~/.config/IMP/IMP.ini
+# (whale_morphology.ini before 0.13: copied over the first time)
 # learned_shapes.json, in the same folder, holds the body shapes learned from
 # whales you have corrected (see core/shape.py).
 # =============================================================================
@@ -14,7 +15,7 @@ import os
 
 from PySide6.QtCore import QSettings
 
-from . import APP_NAME
+from . import APP_NAME, OLD_NAME
 from .core import species
 
 # How things are drawn on the image. Change any of it in the Preferences tab.
@@ -33,7 +34,17 @@ STYLE = {
 
 
 def _store():
-    return QSettings(QSettings.IniFormat, QSettings.UserScope, APP_NAME, APP_NAME)
+    store = QSettings(QSettings.IniFormat, QSettings.UserScope, APP_NAME, APP_NAME)
+    if not store.allKeys() and not _moved:                # first start as IMP: bring the settings from whale_morphology
+        _moved.append(True)
+        old = QSettings(QSettings.IniFormat, QSettings.UserScope, OLD_NAME, OLD_NAME)
+        for key in old.allKeys():
+            store.setValue(key, old.value(key))
+        store.sync()
+    return store
+
+
+_moved = []
 
 
 # Drone setups to choose from under the photo: name, focal length (mm), pixel

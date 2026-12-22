@@ -6,8 +6,8 @@ import os
 import numpy as np
 import pytest
 
-from whale_morphology.core import areas, files, lines, shape
-from whale_morphology.core import measurements as ms
+from imp_app.core import areas, files, lines, shape
+from imp_app.core import measurements as ms
 
 ARC = [[1000 * np.sin(t), 1000 * (1 - np.cos(t))] for t in np.radians([0, 9, 27, 45])]   # a 45-degree bend
 TRUE_ARC = 1000 * np.radians(45)
@@ -152,7 +152,7 @@ def test_problems_are_caught():
 
 
 def test_camera_settings_are_found(tmp_path):
-    from whale_morphology.core import flight
+    from imp_app.core import flight
     day = tmp_path / "20260130"
     shots = day / "screenshots"
     shots.mkdir(parents=True)
@@ -183,7 +183,7 @@ def test_protocol_names_are_protected(tmp_path):
 
 
 def test_compare_with_morphometrix(tmp_path):
-    from whale_morphology.core import compare
+    from imp_app.core import compare
     image, m = str(tmp_path / "a.png"), whale()
     rows = [(n, v / 1.02 if "_w" in n else v, k) for n, v, k in ms.results([m])]
     details = {"id": "", "focal": 24, "altitude": 0, "pixel": 0.00575, "notes": ""}
@@ -229,7 +229,7 @@ def test_fill_does_not_spill_through_a_gap_in_the_rim():
 
 def test_compare_with_another_folder(tmp_path):
     import json
-    from whale_morphology.core import compare
+    from imp_app.core import compare
     m = whale()
     details = {"id": "", "focal": 24, "altitude": 0, "pixel": 0.00575, "notes": ""}
     here, there = tmp_path / "copy", tmp_path / "originals" / "20260126" / "screenshots"
@@ -246,7 +246,7 @@ def test_compare_with_another_folder(tmp_path):
 
 
 def test_groups_from_file_names_and_sheets():
-    from whale_morphology.core import species
+    from imp_app.core import species
     for text, group in (("2026_Calf_3.png", "calf"), ("calf", "calf"), ("mother", "adult"), ("yearling", "adult"),
                         ("2026.01.26.02.01.png", None), ("Mother_Breath03", "adult")):
         assert species.group_for(text) == group
@@ -254,7 +254,7 @@ def test_groups_from_file_names_and_sheets():
 
 
 def test_new_species_soon_outweighs_the_humpback_shape(tmp_path):
-    from whale_morphology.core import species
+    from imp_app.core import species
     species.folder = str(tmp_path / "species")
     d = species.blank("Right whale")
     d["groups"] = species.make_groups(["Female", "Male"])
@@ -278,7 +278,7 @@ def test_new_species_soon_outweighs_the_humpback_shape(tmp_path):
 
 
 def test_sheet_finds_photos_by_either_name(tmp_path):
-    from whale_morphology.core import flight
+    from imp_app.core import flight
     shots = tmp_path / "diagnostic_files" / "raw_screenshots"
     (shots / "aerial_ID").mkdir(parents=True)
     (tmp_path / "20260113_photogrammetry_sheet.csv").write_text(
@@ -297,7 +297,7 @@ def test_sheet_finds_photos_by_either_name(tmp_path):
 
 
 def test_old_profiles_get_the_new_quality_check(tmp_path, monkeypatch):
-    from whale_morphology.core import species
+    from imp_app.core import species
     monkeypatch.setattr(species, "folder", str(tmp_path))
     d = species.blank("Spinner dolphin")
     d["quality"] = [{"name": "quality_focus", "title": "Focus", "scores": ["sharp", "slightly blurry", "too blurry to see the edges"]}]

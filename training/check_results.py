@@ -7,7 +7,7 @@
 # 1. Morphometrix_comparison: does the app measure the same as MorphoMetriX?
 #    Copies the app's four files of each whale from
 #    model_performance\manual_measurements into Morphometrix_comparison\
-#    whale_morphology, and compares the pixels with the MorphoMetriX .csv.
+#    IMP, and compares the pixels with the MorphoMetriX .csv.
 #    Writes morphometrix_vs_app_summary.txt, _by_whale.csv and _every_measurement.csv
 #
 # 2. model_performance: how good is the model without any help?
@@ -40,9 +40,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import numpy as np  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from whale_morphology import batch  # noqa: E402
-from whale_morphology.core import collect, compare, files, model, quality, species  # noqa: E402
-from whale_morphology.core import measurements as ms  # noqa: E402
+from imp_app import batch  # noqa: E402
+from imp_app.core import collect, compare, files, model, quality, species  # noqa: E402
+from imp_app.core import measurements as ms  # noqa: E402
 
 HOME = r"D:\whale_morphology"
 GOOD = 3.0                       # widths this close (average %, per whale) count as "within 3%"
@@ -108,7 +108,9 @@ def write(path, rows):
 # ---- 1. The app against MorphoMetriX --------------------------------------------------
 def against_morphometrix(home, mine, say=print):
     place = os.path.join(home, "Morphometrix_comparison")
-    theirs, ours = os.path.join(place, "Morphometrix"), os.path.join(place, "whale_morphology")
+    theirs, ours = os.path.join(place, "Morphometrix"), os.path.join(place, "IMP")
+    if os.path.isdir(os.path.join(place, "whale_morphology")) and not os.path.exists(ours):
+        os.rename(os.path.join(place, "whale_morphology"), ours)            # its name before 0.13
     if not os.path.isdir(theirs):
         return say("Morphometrix_comparison is not set up (make_checks.bat).")
     os.makedirs(ours, exist_ok=True)

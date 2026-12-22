@@ -1,7 +1,7 @@
 # =============================================================================
 # open_files.py: opening a saved measurement by double-clicking its file
 # =============================================================================
-# Saving an image makes a small file ending in .whale_morphology next to it.
+# Saving an image makes a small file ending in .imp next to it.
 #   register()     tells Windows to show those files with the app's icon and to
 #                  open them with this app. Done at every start, for your
 #                  account only, so it keeps working if the app is moved.
@@ -18,7 +18,7 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication
 
 from . import APP_NAME
-from .core.files import ENDING
+from .core.files import ENDING, LEGACY
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -40,7 +40,7 @@ def register(winreg=None):
             return False
         import winreg
     kind, changed = APP_NAME + ".file", False
-    for place, text in ((ENDING, kind), (kind, APP_NAME + " measurement"),
+    for place, text in ((ENDING, kind), (LEGACY, kind), (kind, APP_NAME + " measurement"),
                         (kind + r"\DefaultIcon", os.path.join(HERE, "resources", "icon.ico")),
                         (kind + r"\shell\open\command", command())):
         place = "Software\\Classes\\" + place

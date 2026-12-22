@@ -110,7 +110,7 @@ photos where nothing is found. If a day has a sheet, the app asks before saving 
 from the humpback shape, then quickly learn from the animals you measure. Each saved file remembers its species. To share one,
 send its file from <b>Open the species folder</b>.</p>
 <h2>Reopening</h2>
-<p>Saving makes a small file ending in <b>.whale_morphology</b> next to the photo. Double-click it to come straight back
+<p>Saving makes a small file ending in <b>.imp</b> next to the photo. Double-click it to come straight back
 to that photo with every point where you left it, even when the app is closed. Keep it in the same folder as the photo.</p>
 <h2>Checking against MorphoMetriX</h2>
 <p>If an image was measured in MorphoMetriX, tick <b>Show the difference from MorphoMetriX</b> under the measurement. For
@@ -906,8 +906,8 @@ class MainWindow(QMainWindow):
                 return False
         base, moved = self.base, []
         found = files.existing(base)
-        own = files.output_paths(base)
-        if found and os.path.isfile(own["points"]) and {os.path.normcase(f) for f in found} <= {os.path.normcase(f) for f in own.values()}:
+        own = files.own_files(base)
+        if found and (os.path.isfile(own[2]) or os.path.isfile(own[3])) and {os.path.normcase(f) for f in found} <= {os.path.normcase(f) for f in own}:
             found = []                                     # only this app's own files of this photo: just updated
         if found:
             choice = self._ask_replace(found)

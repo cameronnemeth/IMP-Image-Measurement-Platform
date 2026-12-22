@@ -46,7 +46,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.dirname(HERE)]
 from held import Held, seen_as  # noqa: E402
 from read_morphometrix import open_image  # noqa: E402
-from whale_morphology.core import edges  # noqa: E402
+from imp_app.core import edges  # noqa: E402
 
 FIND = (768, 448)                  # width and height of what each network sees
 POINTS = (1024, 448)
@@ -76,7 +76,7 @@ def curve_length(line):
 
 def exact_widths(line, sides, sure):
     """Moves each edge point to exactly its 5% step, square to the body line,
-    and leaves out strays (the app does the same: whale_morphology/core/edges.py)."""
+    and leaves out strays (the app does the same: imp_app/core/edges.py)."""
     t, fine = np.linspace(-1, 1, 21), np.linspace(-1, 1, 2001)
     p = np.stack([np.polyval(np.polyfit(t, line[:, k], 5), fine) for k in (0, 1)], 1)
     far = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]

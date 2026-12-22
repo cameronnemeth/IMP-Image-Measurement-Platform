@@ -4,7 +4,7 @@
 # Everything that belongs to one whale starts with the same NAME, wherever it
 # is in the folder you choose:
 #   NAME.png (or jpg, tif)                    the photo
-#   NAME.whale_morphology                     measured in this app
+#   NAME.imp (or .whale_morphology)           measured in this app
 #   NAME.m.csv + NAME.m-measurements.png      measured in MorphoMetriX
 #
 # "Export for training" copies them into one folder, with a folder inside for
@@ -22,11 +22,17 @@ from itertools import product
 
 import numpy as np
 
-from . import species
+from . import files, species
 
 PHOTO = (".png", ".jpg", ".jpeg", ".tif", ".tiff")
 EXTRA = r"( ?\(\d+\))?"                                   # "name (1).csv", from downloading twice
 ABOUT = "export.json"                                     # marks a folder made by "Export for training"
+
+
+def _ours(name):
+    """The ending if this is one of this app's points files (.imp, or
+    .whale_morphology from before 0.13), else ''."""
+    return next((e for e in (files.ENDING, ".whale_morphology") if name.lower().endswith(e)), "")
 
 
 def find_files(folder, skip=""):
@@ -35,11 +41,11 @@ def find_files(folder, skip=""):
     photos, app, tables, pictures = {}, {}, {}, {}
     for here, inside, names in os.walk(folder):
         inside[:] = [d for d in inside if os.path.join(here, d) != skip and not re.fullmatch(r"aerial.?id|replaced_measurements|\..*", d, re.I)]
-        mine = {n[:-len(".whale_morphology")] for n in names if n.endswith(".whale_morphology")}
+        mine = {n[:-len(_ours(n))] for n in names if _ours(n)}
         for n in names:
             path, (stem, kind) = os.path.join(here, n), os.path.splitext(n)
-            if n.endswith(".whale_morphology"):
-                app.setdefault(stem, path)
+            if ending := _ours(n):
+                app.setdefault(n[:-len(ending)], path)
             elif found := re.fullmatch(rf"(.+?)(\.m)?{EXTRA}\.csv", n, re.I):
                 if found[1] not in mine:                                  # this app makes files with the same names
                     tables.setdefault(found[1], []).append(path)
@@ -111,7 +117,7 @@ def export(folder, to, person, kind, photos_in="", say=lambda done, of: True):
                 why, mine = unfinished(data), data.get("species", {}).get("id", species.HUMPBACK)
             except (OSError, ValueError, KeyError, TypeError) as error:
                 why = f"the file can't be read ({error})"
-            base_ = app[name][:-len(".whale_morphology")]
+            base_ = app[name][:-len(_ours(app[name]))]
             files = [app[name]] + [base_ + e for e in (".m.csv", ".m-measurements.png") if os.path.isfile(base_ + e)]
         if why and name in morpho and name in photos or name not in app:
             why, mine, files = ("", kind, list(morpho[name][0])) if name in photos else (why, kind, [])

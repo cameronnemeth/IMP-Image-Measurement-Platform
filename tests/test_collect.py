@@ -9,8 +9,8 @@ from PySide6.QtGui import QColor, QImage
 from PySide6.QtTest import QTest
 
 from test_window import click, double, win  # noqa: F401
-from whale_morphology import preferences, training_dialogs
-from whale_morphology.core import collect
+from imp_app import preferences, training_dialogs
+from imp_app.core import collect
 
 
 def measured(win, accept=True):
@@ -39,7 +39,7 @@ def test_export(win, tmp_path):
     home, count, left = collect.export(str(tmp_path / "day"), str(tmp_path), "Cam / Maui", "humpback", str(tmp_path / "elsewhere"))
     assert os.path.basename(home).startswith("training_Cam_Maui_") and count == {"humpback": 1}
     assert left == [{"name": "whale_2_Calf", "reason": left[0]["reason"]}] and "not checked" in left[0]["reason"]
-    assert {"whale_1.png", "whale_1.whale_morphology", "whale_1.m.csv", "whale_1.m-measurements.png"} == set(
+    assert {"whale_1.png", "whale_1.imp", "whale_1.m.csv", "whale_1.m-measurements.png"} == set(
         os.listdir(os.path.join(home, "humpback")))
     with open(os.path.join(home, "photogrammetry_sheet.csv"), encoding="utf-8-sig") as f:
         assert "mother" in (text := f.read()) and "20.7" not in text
@@ -62,7 +62,7 @@ def test_the_buttons(win, tmp_path, monkeypatch):
     monkeypatch.setattr(training_dialogs.QInputDialog, "getText", lambda *a, **k: ("Lab B", True))
     monkeypatch.setattr(training_dialogs.QMessageBox, "exec", lambda self: 0)
     home = win.export_for_training()
-    assert os.path.isfile(os.path.join(home, "humpback", "whale_1.whale_morphology"))
+    assert os.path.isfile(os.path.join(home, "humpback", "whale_1.imp"))
 
     def add(folder):
         folders.append(folder)
@@ -84,10 +84,10 @@ def test_the_buttons(win, tmp_path, monkeypatch):
     # Corrected in the app and added again: the points are updated
     mine = add(str(tmp_path / "photos"))
     assert "1 already there" in mine.title.text()
-    with open(os.path.join(home, "humpback", "whale_1.whale_morphology"), encoding="utf-8") as f:
+    with open(os.path.join(home, "humpback", "whale_1.imp"), encoding="utf-8") as f:
         data = json.load(f)
     data["measurements"][0]["results"]["side_a"][8][1] -= 12
-    with open(os.path.join(home, "humpback", "whale_1.whale_morphology"), "w", encoding="utf-8") as f:
+    with open(os.path.join(home, "humpback", "whale_1.imp"), "w", encoding="utf-8") as f:
         json.dump(data, f)
     d = add(home)
     assert "1 updated" in d.title.text(), d.log.toPlainText()

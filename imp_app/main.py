@@ -11,7 +11,7 @@ import sys
 # Lets Python find the app's folder however this file is started
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from whale_morphology.main_window import run
+from imp_app.main_window import run
 
 if __name__ == "__main__":
     run()
