@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.2: a black dark mode
+
+- Dark mode is now near-black, as light mode is white, with the dark green for what is chosen (rows, the tool in use) and
+  the dark red for warnings; teal and red stay as accents. Light mode is unchanged
+
 ## 1.0.1: the data folder is now D:\IMP
 
 - The data folder is `D:\IMP` (was `D:\whale_morphology`). Inside it, both checks are in `checks`

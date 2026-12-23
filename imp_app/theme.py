@@ -5,8 +5,9 @@
 #   white  #FFFFFF   the background and panels
 #   red    #D01317   the top bar, headings, the open tab
 #   teal   #009782   accents: measured images, progress, thin lines
-#   dark green #003C33   the tool in use, Save and next, the bottom bar, text; background in dark mode
-#   dark red   #5E1208   pressed or switched-off buttons on the red bar
+#   dark green #003C33   the tool in use, Save and next, the bottom bar, text; chosen things in dark mode
+#   dark red   #5E1208   pressed or switched-off buttons on the red bar, warnings in dark mode
+# Dark mode is near-black (#0B0B0B), as light mode is white.
 # Colors drawn ON the whale images are separate: see STYLE in preferences.py.
 #
 #   label.setProperty("role", "note")      gray explanation text
@@ -28,10 +29,12 @@ THEME_COLORS = [("White", WHITE), ("Red", RED), ("Dark green", GREEN), ("Teal", 
 COLORS = {
     "light": dict(window=WHITE, base=WHITE, text=GREEN, note="#51716C", button="#F3F7F6",
                   border="#C4D4D1", disabled="#93A8A4", image="#E3EBE9", teal="#007D6C", pick="#D9EFEC", heading=RED, tool=GREEN,
-                  choice=GREEN, warn="#FBEAEA", warn_text=DARK_RED),
-    "dark": dict(window="#00241F", base="#00302A", text="#F0F6F5", note="#A3BFBA", button="#07423A",
-                 border="#23594F", disabled="#5F8079", image="#001A16", teal="#2CC4AE", pick="#0A5A4E", heading=WHITE, tool=TEAL,
-                 choice=TEAL, warn=DARK_RED, warn_text=WHITE),
+                  choice=GREEN, warn="#FBEAEA", warn_text=DARK_RED, tool_edge=GREEN, panel="#D9EFEC"),
+    # Dark mode: near-black, as light mode is white, with the dark green and dark red as the
+    # second colors (chosen rows, the tool in use, boxes) and teal and red as accents
+    "dark": dict(window="#0B0B0B", base="#151515", text="#F2F2F2", note="#A8A8A8", button="#1E1E1E",
+                 border="#333333", disabled="#6E6E6E", image="#000000", teal="#2CC4AE", pick=GREEN, heading=WHITE, tool=GREEN,
+                 choice=TEAL, warn=DARK_RED, warn_text=WHITE, tool_edge=TEAL, panel="#1E1E1E"),
 }
 _current = "light"
 
@@ -123,7 +126,7 @@ def _stylesheet(k):
     #tools QToolButton {{ background: transparent; border: 1px solid transparent; border-radius: 5px;
         padding: 5px 11px; font-weight: bold; }}
     #tools QToolButton:hover {{ background: {k['button']}; border-color: {k['border']}; }}
-    #tools QToolButton:checked {{ background: {k['tool']}; color: {WHITE}; }}
+    #tools QToolButton:checked {{ background: {k['tool']}; color: {WHITE}; border-color: {k['tool_edge']}; }}
     #hint {{ background: {GREEN}; color: {WHITE}; padding: 6px 12px; }}
     #imagebar {{ background: {k['window']}; border-top: 3px solid {TEAL}; }}
     #imagebar QPushButton[use="true"] {{ background: {RED}; color: {WHITE}; border: none; font-weight: bold; }}
@@ -185,15 +188,15 @@ def _stylesheet(k):
     QLabel[role="good"] {{ background: {k['pick']}; border-left: 4px solid {TEAL}; padding: 7px; }}
     QLabel[role="warning"] {{ background: {k['warn']}; color: {k['warn_text']}; border-left: 4px solid {RED}; padding: 7px; }}
 
-    #ageclass {{ background: {k['pick']}; border: none; border-left: 4px solid {TEAL}; border-radius: 4px; }}
+    #ageclass {{ background: {k['panel']}; border: none; border-left: 4px solid {TEAL}; border-radius: 4px; }}
     #ageclass QLabel {{ background: transparent; }}
     #ageclass QPushButton {{ background: {k['base']}; padding: 6px 4px; font-weight: bold; }}
-    #ageclass QPushButton:checked {{ background: {k['tool']}; border-color: {k['tool']}; color: {WHITE}; }}
+    #ageclass QPushButton:checked {{ background: {k['tool']}; border-color: {k['tool_edge']}; color: {WHITE}; }}
     #card {{ background: {k['button']}; border: 2px solid transparent; border-radius: 6px; }}
     #card[now="true"] {{ border-color: {RED}; }}
     QPushButton[score="1"], QPushButton[score="2"], QPushButton[score="3"] {{ background: {k['base']};
         padding: 5px 0; font-size: 14px; font-weight: bold; }}
-    QPushButton[score="1"]:checked {{ background: {k['tool']}; border-color: {k['tool']}; color: {WHITE}; }}
+    QPushButton[score="1"]:checked {{ background: {k['tool']}; border-color: {k['tool_edge']}; color: {WHITE}; }}
     QPushButton[score="2"]:checked {{ background: {DARK_RED}; border-color: {DARK_RED}; color: {WHITE}; }}
     QPushButton[score="3"]:checked {{ background: {RED}; border-color: {RED}; color: {WHITE}; }}
     """
