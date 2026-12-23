@@ -16,6 +16,6 @@
 #   core/            the maths and files (no window needed)
 # =============================================================================
 
-__version__ = "1.0.2"          # keep the same as "version" in pyproject.toml
+__version__ = "1.0.3"          # keep the same as "version" in pyproject.toml
 APP_NAME = "IMP"                 # Image Measurement Platform
 OLD_NAME = "whale_morphology"    # its name before 0.13: old settings and files still work

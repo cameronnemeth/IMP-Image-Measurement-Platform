@@ -30,3 +30,6 @@ replaced_measurements/
 # Trained models are too large for GitHub
 *.onnx
 *.pt
+
+# The model packed into the app when it is built (build_windows.bat, build.yml)
+imp_app/resources/models/

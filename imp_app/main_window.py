@@ -113,7 +113,7 @@ you. To add yours, type its settings, then choose <b>Save these settings as a ne
 photos where nothing is found. If a day has a sheet, the app asks before saving settings that don't match it.</p>
 <h2>Other species</h2>
 <p>The menu at the top left → <b>New species</b> copies the humpback settings, and you change what is different. Its widths start
-from the humpback shape, then quickly learn from the animals you measure. Each saved file remembers its species. To share one,
+from the humpback shape. Each saved file remembers its species. To share one,
 send its file from <b>Open the species folder</b>.</p>
 <h2>Reopening</h2>
 <p>Saving makes a small file ending in <b>.imp</b> next to the photo. Double-click it to come straight back
@@ -123,9 +123,6 @@ to that photo with every point where you left it, even when the app is closed. K
 a fair check, leave it off until you have finished that image. When you save, the MorphoMetriX files are
 moved to a subfolder, never deleted. Then ⚙ → <b>Compare folder with MorphoMetriX</b> lists every image measured both ways.
 If the MorphoMetriX files are in a different folder, use <b>Compare with another folder</b>.</p>
-<h2>Learning</h2>
-<p>When you save a whale where you placed at least 6 handles yourself, its shape joins the average used for the next
-guesses on this computer.</p>
 """
 
 
@@ -165,7 +162,7 @@ class MainWindow(QMainWindow):
         species.folder = preferences.species_folder()
         if not species.use(preferences.get("species", species.HUMPBACK)):
             species.use(species.HUMPBACK)
-        self.shape = shape.ShapeModel(preferences.learned_file())
+        self.shape = shape.ShapeModel()          # the average whale: the same first guesses on every computer
         self.canvas = Canvas(self.shape, preferences.style())
         self.canvas.options.update(line=preferences.get("line", "smooth"), segments=preferences.get("segments", 20),
                                    follow=preferences.get("follow", True))
@@ -379,7 +376,6 @@ class MainWindow(QMainWindow):
         menu.addSeparator()
         menu.addAction("Compare folder with MorphoMetriX...", lambda: self.compare_folder())
         menu.addAction("Compare with another folder...", self.compare_elsewhere)
-        menu.addAction("Learned body shapes...", self.learned)
         menu.addAction("About", lambda: QMessageBox.information(self, "About", f"{APP_NAME} {__version__}"))
         return menu
 
@@ -481,7 +477,7 @@ class MainWindow(QMainWindow):
 
     def _show_species(self):
         """Everything on screen that depends on the species."""
-        self.shape.open(preferences.learned_file())
+        self.shape.open(None)
         self.age.build(species.now["groups"])
         self.age.show_group(self.canvas.options["group"])
         self.quality.build()
@@ -997,7 +993,6 @@ class MainWindow(QMainWindow):
                 os.remove(paths["picture"] + ".tmp")
         QApplication.restoreOverrideCursor()
         self.base = base
-        self._learn(items)
         self.saved = self._state()
         self._marks()
         self._changed()
@@ -1014,16 +1009,6 @@ class MainWindow(QMainWindow):
             "quality": self.quality.scores,
             "species": {"id": species.now["id"], "name": species.now["name"]},
             "measurements": [ms.full(m) for m in items]}, indent=1)
-
-    def _learn(self, items):
-        for m in items:
-            w = m.get("widths")
-            if m["name"].upper() == "TL" and w and w["segments"] == 20 \
-                    and ms.placed_on_body(m) >= shape.MIN_PLACED and not m.get("model"):
-                try:
-                    self.shape.learn(os.path.normcase(self.image_path), w["group"], ms.widths(m) / ms.value(m))
-                except OSError:
-                    pass                                  # learning is a bonus: never stops a save
 
     def save_next(self):
         if self.save():
@@ -1056,18 +1041,6 @@ class MainWindow(QMainWindow):
         lay = QVBoxLayout(box)
         lay.addWidget(text)
         box.exec()
-
-    def learned(self):
-        n = self.shape.count()
-        box = QMessageBox(QMessageBox.Information, "Learned body shapes",
-                          f"{n} whale{'' if n == 1 else 's'} you corrected on this computer "
-                          f"{'has' if n == 1 else 'have'} been added to the average {species.now['name'].lower()} shape.",
-                          parent=self)
-        forget = box.addButton("Forget them", QMessageBox.DestructiveRole) if n else None
-        box.addButton(QMessageBox.Ok)
-        box.exec()
-        if forget is not None and box.clickedButton() is forget:
-            self.shape.forget()
 
     def compare_elsewhere(self):
         """The same, with the MorphoMetriX files in a different folder."""

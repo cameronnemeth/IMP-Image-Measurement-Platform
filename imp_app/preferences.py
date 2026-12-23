@@ -5,8 +5,8 @@
 #   Windows: C:\Users\<you>\AppData\Roaming\IMP\IMP.ini
 #   Mac:     ~/.config/IMP/IMP.ini
 # (whale_morphology.ini before 0.13: copied over the first time)
-# learned_shapes.json, in the same folder, holds the body shapes learned from
-# whales you have corrected (see core/shape.py).
+# learned_shapes.json, in the same folder, held body shapes learned on this
+# computer before 1.0.3. The app no longer reads it.
 # =============================================================================
 
 import copy

@@ -2,103 +2,125 @@
 
 # IMP: Image Measurement Platform
 
-Measure length, body condition (widths) and areas of whales in drone images. Called whale_morphology before version 0.13.
+IMP measures whales in drone photos: **total length**, **body condition** (widths along the body) and **areas**.
+A trained model places the points for you; you check them, fix any that are off, and save. The results are saved in
+the same format as MorphoMetriX, so existing analysis scripts keep working.
 
-## First time only (Windows)
+Made by the Marine Mammal Research Program (University of Hawaiʻi) for humpback whales in Maui. Other species can be
+added (see [Other species](#other-species)).
 
-1. Open this folder in Positron (File → Open Folder).
-2. In Positron's Terminal, paste these two lines, one at a time:
+---
 
-   ```
-   py -m venv .venv
-   .venv\Scripts\python -m pip install -e .
-   ```
+## 1. Download and open
 
-3. Choose the `.venv` Python in Positron's interpreter menu (top right).
+1. Go to **[Releases](../../releases/latest)** and download **`IMP-<version>-Windows.zip`** (or `-Mac-AppleSilicon.zip`).
+2. **Unzip it** (right-click → *Extract All…*). Put the `IMP` folder anywhere, for example in Documents.
+3. Open the folder and double-click **`IMP.exe`**. Tip: right-click it → *Send to* → *Desktop (create shortcut)*.
 
-## Running it
+**"Windows protected your PC"?** IMP isn't signed by Microsoft (that costs money each year), so Windows warns
+the first time. Click **More info** → **Run anyway**. On a Mac: right-click IMP → **Open** → **Open**.
 
-Open `imp_app/main.py` in Positron and press Run. In the app, ⚙ → How to use lists every step, mouse action and key.
+The first time, IMP asks for your name. It is saved with every measurement as *Processed by*.
+Click your name in the top bar to change it.
 
-Mac: use `python3 -m venv .venv` and `.venv/bin/python -m pip install -e .`
+**Updating:** click **Check for updates** in the top bar. If there is a new version, download it and replace the old
+folder. Your settings are kept.
 
-## What it saves
+---
 
-For `NAME.png`, next to the image:
+## 2. Measuring a photo
+
+1. **Open folder** (top left) and choose the folder with your photos. They are listed on the left.
+2. Choose **Body condition** (or **Length** for length only).
+3. The model finds the whale and places the line and the widths.
+   - Two or more whales? Click the one to measure. (With a photogrammetry sheet, IMP often picks it for you:
+     the calf is the smallest, the mother is closest to the calf, and "left/right" means the whales' own left/right.)
+   - Wrong whale? Click the right one before changing anything.
+   - **Esc** places the points by hand instead.
+4. **Check every point.** Drag any that are off. Zoom with the mouse wheel.
+5. Fill in the **Quality check** tab (right side): seven scores from 1 (good) to 3 (poor). Click a score or use the
+   Up/Down arrow keys to move between checks.
+6. **Save and next** (top right).
+
+⚙ (top right) → **How to use** lists every mouse action and key.
+
+**Where the edge is hidden** by foam, spray or a fin: first place the points where you can see the edge, then make a
+smooth, streamlined shape through the rest.
+
+### Measuring a whole folder at once
+
+⚙ → **Measure a whole folder**. The model measures every photo not measured yet. In the list:
+
+| Mark | Meaning |
+|---|---|
+| empty circle | not measured |
+| ring with a red dot | measured by the model, **nobody has checked it yet**: open it, check every point, save |
+| filled teal circle | measured and checked in IMP |
+| teal ring | measured somewhere else (a `.csv` from MorphoMetriX is there) |
+
+Photos where it wasn't sure which whale to take are left for you to click.
+
+---
+
+## 3. What it saves
+
+For a photo `NAME.png`, next to the photo:
 
 | File | What it is |
 |---|---|
-| `NAME.m.csv` | Measurements, in the same layout as MorphoMetriX 2 |
-| `NAME.m-measurements.png` | The full-size image with the lines drawn on it |
-| `NAME.imp` | Every point (`NAME.whale_morphology` before 0.13: those still open). Double-click it to reopen the photo and change them (start the app once first, so Windows knows the file) |
+| `NAME.m.csv` | The measurements, in the same layout as MorphoMetriX 2. The first row is *Processed by* |
+| `NAME.m-measurements.png` | The photo with the lines drawn on it |
+| `NAME.imp` | Every point. Double-click it to reopen the photo exactly as you left it |
 
-It always asks before replacing an existing `.csv`. Files from MorphoMetriX are moved to `replaced_measurements`, never deleted.
+IMP always asks before replacing a `.csv`. Files from MorphoMetriX are moved to `replaced_measurements`, never deleted.
 
-In the points file, each width handle is `guess` (placed by the app), `placed` (by you) or `hidden` (edge not visible, so estimated).
+---
 
-## Measuring automatically
+## 4. Camera settings
 
-Choose **Body condition** (or **Length**): the app finds the whale and places the body line and the widths. If it sees two or more whales, click the one you want. Wrong whale? Click the right one before changing anything. Press Esc to draw it by hand. Then check the points, drag any that are off, and save.
+To turn pixels into metres, IMP needs the focal length and pixel size. It looks for them in the photo's folder and
+the folders above it:
 
-The app uses the newest model for the species in `D:\IMP\models` (folders such as `humpback_1`, made by `train.bat`). Models are too large for GitHub, so they are not in this repository. Without a model, you measure by hand.
+1. a `..._photogrammetry_sheet.csv` with this photo's `filename`
+2. a `video_metadata_<date>.csv`, for photos taken from video (names starting `YYYYMMDD_FF_VV`)
+3. a `<video>_video_log.xlsx` (Mavic)
 
-If the app says a library is missing, close it and double-click `update.bat`.
+If nothing is found, the usual drone in the **Drone** menu (under the photo) is assumed, and a red note says so until
+you confirm it. To add a drone, type its settings and choose **Save these settings as a new drone**.
 
-## Measuring a whole folder
+---
 
-⚙ → **Measure a whole folder**. The model measures every photo not measured yet. A ring with a red dot in the list means nobody has checked it: open it, check every point, save. Photos where it wasn't sure which whale to take are left for you to click.
+## 5. How good is the model?
 
-## Checking that it works
+The model in this version (`humpback_2`) learned from 292 humpback whales. On 100 photos it had never seen, with no
+help at all, compared with careful hand measurements:
 
-Double-click `check_results.bat` whenever you like. It reads your hand measurements in `D:\IMP\checks\model_performance\manual_measurements` and writes:
+- **Length:** median difference 0.2%
+- **Widths:** median difference 1.5%; 94 of 100 whales within 3% on average
+- Widths near the tail (85–95% of the length) are the least sure: check those most
 
-- `Morphometrix_comparison\morphometrix_vs_app_summary.txt`: this app against MorphoMetriX, on the same photos
-- `model_performance\summary_humpback_N.txt`: the newest model against you, with no help. `all_models.csv` has one line per model
+That is why every photo still needs a person to check it.
 
-## Training data
+---
 
-Files belong together when they have the same name (`photo.jpg`, `photo.imp`, `photo.m.csv`). They can be in different folders.
+## 6. Other species
 
-- **Add to training...** (under the list of photos) shows on the computer that has `D:\IMP\training_data`. Choose a folder; everything inside it is searched. Nothing in it is changed. Then run `train.bat` whenever you want a new model.
-- **Export for training...** is for everyone else. It makes one folder to send, with a folder for each species in it. **Add to training** can read that folder as it is.
+The species menu (top left) → **New species** copies the humpback settings; change what is different. Without a model
+for that species, you place the points by hand and the widths start from the humpback shape. Training a model for a
+new species: see [DEVELOPING.md](DEVELOPING.md).
 
-**Never trained on:** every photo in `D:\IMP\checks\model_performance`. Add a photo there, and the model can't learn from it.
+---
 
-Where foam, spray or a fin hides the edge: first place all the points where you can see the edge, then make a smooth, streamlined shape through the rest.
+## Quality check
 
-## Camera settings
+The seven quality scores, their definitions and the example photos are from Christiansen et al. (2018), Supplement 1,
+used with permission:
 
-Focal length and pixel size are looked up for each image, in its folder and the folders above it:
+> Christiansen F, Vivier F, Charlton C, Ward R, Amerson A, Burnell S, Bejder L (2018). Maternal body size and condition
+> determine calf growth rates in southern right whales. *Marine Ecology Progress Series* 592: 267–281. https://doi.org/10.3354/meps12522
 
-1. `..._photogrammetry_sheet.csv`: the row with this image's `filename`
-2. `video_metadata_<date>.csv`: the row of the video the image came from (image name starting with `YYYYMMDD_FF_VV`)
-3. `<video>_video_log.xlsx`: a Mavic video, so 19.35 mm and 0.0023 mm (3x camera) are used
+## Problems or ideas
 
-If none is found, the usual drone in the Drone menu is assumed (Astro with APS-C on, to start with) and the bar under the photo says so in red until you confirm it or choose another. The points file records where the settings came from. Altitude stays at 0, as in the lab protocol.
+Open an [issue](../../issues) on GitHub, or contact Cameron Nemeth (ncnemeth@hawaii.edu).
 
-## How the first guesses work
-
-`resources/average_shape.json` holds the average of width ÷ length along the body, and how widths vary together, for calves and for all other whales. When you place a handle, the others move to their most likely position given the ones you placed. Whales where you placed at least 6 handles also update the average used on your computer.
-
-## Tests
-
-```
-.venv\Scripts\python -m pip install -e .[test]
-.venv\Scripts\python -m pytest
-```
-
-## Making the app to share
-
-Once: `.venv\Scripts\python -m pip install -e .[build]`. Then double-click `build_windows.bat`. It makes `dist\IMP-<version>-Windows.zip`: unzip it anywhere and double-click `IMP.exe`.
-
-For a release, change the version in `imp_app/__init__.py` and `pyproject.toml`, add to `CHANGELOG.md`, commit and push, then publish a release on GitHub. It builds the Windows and Mac downloads itself.
-
-## Making a new version
-
-1. Change the code and test it as usual.
-2. Change the version number in BOTH `imp_app/__init__.py` and `pyproject.toml` (e.g. 1.0.0 -> 1.0.1 for a fix,
-   1.1.0 for a new feature), and add what changed to `CHANGELOG.md`.
-3. Commit and push (GitHub Desktop).
-4. On github.com: Releases -> Draft a new release -> tag `v<version>` (e.g. `v1.0.0`) -> Publish release.
-   "Check for updates" in the app compares its own version with the newest release. It can only see releases
-   once the repository is public.
+For running IMP from the code, training models, the checks and making new versions, see [DEVELOPING.md](DEVELOPING.md).

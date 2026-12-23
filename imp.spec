@@ -31,7 +31,8 @@ a = Analysis(
     pathex=["."],
     datas=[("imp_app/resources", "imp_app/resources")],       # the logo files
     hiddenimports=["imp_app.main_window"],                 # imported inside main.py
-    excludes=["tkinter", "matplotlib", "IPython", "pytest"],   # not used: smaller app
+    excludes=["tkinter", "matplotlib", "IPython", "pytest",       # not used: smaller app
+              "torch", "torchvision", "triton", "cv2"],       # training only, never in the app
 )
 pyz = PYZ(a.pure)
 exe = EXE(

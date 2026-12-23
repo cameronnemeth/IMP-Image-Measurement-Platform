@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.3: ready to share
+
+- The downloaded app has the model inside, so it measures automatically on any computer (the build takes the newest
+  model from the `models` pre-release on GitHub; `build_windows.bat` takes it from `D:\IMP\models`)
+- Every computer starts from the same average whale shape: the app no longer learns shapes on each computer, so
+  everyone's first guesses are the same. Shapes learned before are left on the computer but no longer used
+- A new README for people who download the app; running from the code, training and releases are now in DEVELOPING.md
+- The build workflow is back in the repository (`.github/workflows/build.yml`): publishing a release builds the
+  Windows and Mac zips and adds them to it
+
 ## 1.0.2: a black dark mode
 
 - Dark mode is now near-black, as light mode is white, with the dark green for what is chosen (rows, the tool in use) and

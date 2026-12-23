@@ -14,10 +14,8 @@
 # The two sides may differ a little (line not quite in the middle), so moving
 # a handle on one side moves its own side more than the other.
 #
-# LEARNING: when you save, a whale you corrected (at least MIN_PLACED handles
-# placed by hand) joins the average on this computer. Whales where you
-# accepted nearly every guess are left out, so the app does not teach itself
-# its own guesses.
+# LEARNING (learn, forget) is no longer used by the app (1.0.3): every computer
+# starts from the same average whale. Kept for the tests and for later.
 # =============================================================================
 
 import json
