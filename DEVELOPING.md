@@ -55,11 +55,16 @@ Files belong together when they have the same name (`photo.jpg`, `photo.imp`, `p
 
 `make_checks.bat` set up those two folders once; it doesn't need running again.
 
-## How the first guesses work
+## How the points are placed
 
-`imp_app/resources/average_shape.json` holds the average of width ÷ length along the body, and how widths vary
-together, for calves and for other whales. When you place a handle, the others move to their most likely position
-given the ones placed. Every computer uses the same average (the app no longer learns shapes per computer).
+**With a model (the usual way):** the model looks at the photo. `find.onnx` finds the whale; `points.onnx` then looks
+closely at it and places the body line and the edge of the body at each width (5–95% of the length), from what it sees
+in the photo. These points stay where the model put them until you move them.
+
+**By hand (Esc, or no model for the species):** you click the line, and the widths start from the average whale shape
+(`imp_app/resources/average_shape.json`: the average width ÷ length along the body, and how widths vary together, for
+calves and for other whales). Each handle you place moves the handles you haven't placed yet to their most likely
+position. Every computer uses the same average.
 
 ## Tests
 
