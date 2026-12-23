@@ -1,11 +1,14 @@
-<p align="center"><img src="imp_app/resources/icon.png" width="170" alt="IMP logo"></p>
-
 # IMP: Image Measurement Platform
 
-IMP measures whales in drone photos: **total length**, **body condition** (widths along the body) and **areas**.
-A trained model places the points for you; you check them, fix any that are off, and save.
+<img src="imp_app/resources/icon.png" width="180" align="right" alt="IMP logo">
 
----
+IMP measures whales in drone photos: **total length**, **body condition** (widths along the body) and **areas**.
+A trained model places the points for you; you check them, fix any that are off, and save. It was built so that
+whales are quick to measure and easy to check and correct afterwards, by you or by someone else.
+
+In brief, IMP: (1) opens a folder of drone photos; (2) finds the whale and places the length line and the widths;
+(3) lets you check and correct every point and score the photo's quality; and (4) saves the measurements in metres
+and pixels, next to each photo.
 
 ## 1. Download and open
 
@@ -113,12 +116,12 @@ measured whales in IMP, you can send them:
 2. ⚙ → **Export for training…** and choose the folder with your photos (folders inside it are included).
    IMP copies the photos and their measurements into **one new folder**. Your own files are not changed.
 3. Zip that folder and share it with **Cameron Nemeth, ncnemeth@hawaii.edu**: a Google Drive, Dropbox or
-   OneDrive link works best (photos are large). Please say which species, where and when the photos were taken, and
-   which drone.
+   OneDrive link works best (photos are large). Please say which species they are.
 
 **Other species:** the species menu (top left) → **New species** copies the humpback settings; change what is
-different. Until there is a model for that species you place the points by hand, so whales sent in this way are
-especially welcome.
+different. Until there is a model for that species, IMP uses the humpback model and says so. It still finds the whale
+and places the outline, but on a differently shaped animal expect to move more points. Whales of other species are
+especially welcome, so it can learn their shape too.
 
 ---
 
