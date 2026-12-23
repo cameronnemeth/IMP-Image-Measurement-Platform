@@ -1,7 +1,7 @@
 @echo off
 REM ===========================================================================
 REM check_results.bat: the two checks, from your hand measurements in
-REM D:\whale_morphology\model_performance\manual_measurements
+REM D:\IMP\checks\model_performance\manual_measurements
 REM ===========================================================================
 REM   Morphometrix_comparison\morphometrix_vs_app_summary.txt   the app against MorphoMetriX
 REM   model_performance\summary_humpback_N.txt   the newest model against you

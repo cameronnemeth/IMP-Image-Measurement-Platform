@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.1: the data folder is now D:\IMP
+
+- The data folder is `D:\IMP` (was `D:\whale_morphology`). Inside it, both checks are in `checks`
+  (`checks\model_performance` and `checks\Morphometrix_comparison`), and old folders no longer used are in `archive`
+- A training or models folder chosen in the app before this is found in its new place
+- Training still keeps the test photos out, whether they are in `checks\model_performance` or the old place
+
 ## 1.0.0: first release
 
 - The first version for others to download. Same as 0.15.0 inside: only the version number changed

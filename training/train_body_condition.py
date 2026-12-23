@@ -424,7 +424,7 @@ def report(rows, whales, tests, say):
 
 def main():
     a = argparse.ArgumentParser()
-    a.add_argument("--home", default=r"D:\whale_morphology")
+    a.add_argument("--home", default=r"D:\IMP")
     a.add_argument("--species", default="humpback")
     a.add_argument("--hold", default="", help="try settings: leave this day out, test on it, and don't touch 3_test")
     a.add_argument("--rounds", type=int, nargs=2, default=(150, 150), help="for find and for points")

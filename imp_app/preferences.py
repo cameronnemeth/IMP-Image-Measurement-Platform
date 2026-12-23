@@ -63,9 +63,20 @@ def usual_drone():
     return next((d for d in every if d[0] == get("usual_drone", "")), every[0])
 
 
+HOME = r"D:\IMP"                      # the data folder (D:\whale_morphology before 1.0.1)
+
+
+def _now_at(path):
+    r"""A folder chosen before D:\whale_morphology became D:\IMP, where it is now."""
+    old = r"D:\whale_morphology"
+    if path and not os.path.exists(path) and path.lower().startswith(old.lower()):
+        return HOME + path[len(old):]
+    return path
+
+
 def training_folder():
     """Where the training data is, on the computer of whoever trains the model."""
-    return get("training_folder", "") or r"D:\whale_morphology\training_data"
+    return _now_at(get("training_folder", "")) or HOME + r"\training_data"
 
 
 def open_in():
@@ -76,7 +87,7 @@ def open_in():
 
 def model_folders():
     """Where trained models may be: your own choice, and the training folder."""
-    return [get("models_folder", ""), r"D:\whale_morphology\models"]
+    return [_now_at(get("models_folder", "")), HOME + r"\models"]
 
 
 def details():

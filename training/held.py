@@ -1,7 +1,7 @@
 # =============================================================================
 # held.py: keeps the photos of model_performance out of training, always
 # =============================================================================
-# Every photo in D:\whale_morphology\model_performance (and the folders in it)
+# Every photo in D:\IMP\checks\model_performance (and the folders in it)
 # is for testing the model, so it must never learn from them. They are
 # recognized by what is in the photo, so another name, size or file type makes
 # no difference. Used twice:
@@ -21,7 +21,8 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from read_morphometrix import open_image  # noqa: E402
 
-FOLDER = "model_performance"
+FOLDER = os.path.join("checks", "model_performance")
+OLD_FOLDER = "model_performance"            # where it was before 1.0.1, still looked in
 SAME_PHOTO = 1.5                  # photos that differ less than this (gray levels, 0-255) are the same
 OTHER_PHOTO = 4                   # and more than this, with the same name, are different photos
 
@@ -41,7 +42,9 @@ class Held:
     """The photos that are kept for testing."""
     def __init__(self, training):
         self.looks, self.names = [], []
-        for here, _, files in os.walk(os.path.join(os.path.dirname(os.path.normpath(training)), FOLDER)):
+        home = os.path.dirname(os.path.normpath(training))
+        walks = [w for f in (FOLDER, OLD_FOLDER) for w in os.walk(os.path.join(home, f))]
+        for here, _, files in walks:
             for n in sorted(files):
                 stem, kind = os.path.splitext(n)
                 if kind.lower() not in (".png", ".jpg", ".jpeg", ".tif", ".tiff") or re.search(r"-measure(d|ments)(_\d+)?$", stem):

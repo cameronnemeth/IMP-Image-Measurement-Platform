@@ -16,7 +16,7 @@ def test_check_photos_are_never_trained_on(tmp_path):
     day = tmp_path / "day"
     day.mkdir()
     picture_and_csv(day, "2026.01.13.01.01")
-    training, check = tmp_path / "training_data", tmp_path / "model_performance" / "manual_measurements"
+    training, check = tmp_path / "training_data", tmp_path / "checks" / "model_performance" / "manual_measurements"
     check.mkdir(parents=True)
     # Another name, size and file type
     small = cv2.resize(cv2.imread(str(day / "2026.01.13.01.01.png")), (1200, 675), interpolation=cv2.INTER_AREA)
@@ -49,7 +49,7 @@ def test_setting_up(tmp_path):
     (extra / "20260119_photogrammetry_sheet.csv").write_text("filename,role,pixel_dimension\n2026.01.19.01.01,Calf,0.005\n")
     said = []
     rows = make_checks.make(str(home), str(extra), said.append)
-    check, compare = home / "model_performance", home / "Morphometrix_comparison"
+    check, compare = home / "checks" / "model_performance", home / "checks" / "Morphometrix_comparison"
     names = {r["name"] for r in rows}
     assert "2026.01.19.01.01" in names and len(names) == len(os.listdir(check / "manual_measurements")) == 4
     assert len(os.listdir(compare / "Morphometrix")) == 9 and not os.listdir(compare / "IMP")
@@ -58,3 +58,14 @@ def test_setting_up(tmp_path):
     assert make_checks.make(str(home), str(extra), quiet) is None
     with open(home / "training_data" / "humpback" / "3_test" / "2026.01.28.01.01.json") as f:
         assert json.load(f)["measured_in"] == "MorphoMetriX"
+
+
+def test_check_photos_in_the_old_place_are_kept_out_too(tmp_path):
+    day = tmp_path / "day"
+    day.mkdir()
+    picture_and_csv(day, "2026.01.13.01.01")
+    old = tmp_path / "model_performance" / "manual_measurements"       # where it was before 1.0.1
+    old.mkdir(parents=True)
+    shutil.copy(day / "2026.01.13.01.01.png", old / "2026.01.13.01.01.png")
+    count = add.add(str(day), str(tmp_path / "training_data"), quiet)
+    assert count["added"] == 0 and count["kept for testing"] == 1

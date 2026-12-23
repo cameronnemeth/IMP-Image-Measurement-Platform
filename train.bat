@@ -3,12 +3,12 @@ REM ===========================================================================
 REM train.bat: trains the model on this computer's graphics card
 REM ===========================================================================
 REM The first time, this also downloads PyTorch (a few GB) into
-REM D:\whale_morphology\training_python, apart from the app.
-REM Results go to D:\whale_morphology\models. Keep the laptop plugged in.
+REM D:\IMP\training_python, apart from the app.
+REM Results go to D:\IMP\models. Keep the laptop plugged in.
 REM ===========================================================================
 
 cd /d "%~dp0"
-set TOOLS=D:\whale_morphology\training_python
+set TOOLS=D:\IMP\training_python
 set PY=%TOOLS%\Scripts\python.exe
 set TORCH_HOME=%TOOLS%\start
 

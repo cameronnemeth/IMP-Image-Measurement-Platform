@@ -46,7 +46,7 @@ from held import OTHER_PHOTO, SAME_PHOTO, Held, flight_of, seen_as
 from imp_app.core import collect, flight, species
 from imp_app.core.collect import nearest, read_table, sheet_roles, write_table
 
-TRAINING = r"D:\whale_morphology\training_data"
+TRAINING = r"D:\IMP\training_data"
 SPECIES = "humpback"              # for MorphoMetriX files, which don't say
 TEST_DAYS = ["20260119", "20260128"]    # whole days kept apart, to test each new version on
 # Whole flights kept apart too, picked at random from each day (Dec 19, 2026). Never

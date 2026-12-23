@@ -44,7 +44,8 @@ from imp_app import batch  # noqa: E402
 from imp_app.core import collect, compare, files, model, quality, species  # noqa: E402
 from imp_app.core import measurements as ms  # noqa: E402
 
-HOME = r"D:\whale_morphology"
+HOME = r"D:\IMP"
+CHECKS = "checks"                # both checks live in D:\IMP\checks
 GOOD = 3.0                       # widths this close (average %, per whale) count as "within 3%"
 BODY_TO = 85                     # widths from 5% to this % of the length: further back is the tail
 
@@ -107,7 +108,7 @@ def write(path, rows):
 
 # ---- 1. The app against MorphoMetriX --------------------------------------------------
 def against_morphometrix(home, mine, say=print):
-    place = os.path.join(home, "Morphometrix_comparison")
+    place = os.path.join(home, CHECKS, "Morphometrix_comparison")
     theirs, ours = os.path.join(place, "Morphometrix"), os.path.join(place, "IMP")
     if os.path.isdir(os.path.join(place, "whale_morphology")) and not os.path.exists(ours):
         os.rename(os.path.join(place, "whale_morphology"), ours)            # its name before 0.13
@@ -169,7 +170,7 @@ def against_morphometrix(home, mine, say=print):
 
 # ---- 2. The model against the hand measurements --------------------------------------------
 def model_check(home, mine, about, say=print):
-    place = os.path.join(home, "model_performance")
+    place = os.path.join(home, CHECKS, "model_performance")
     name, out = about["name"], os.path.join(place, f"automated_measurements_{about['name']}")
     os.makedirs(out, exist_ok=True)
     rows, roles, whiches = [], collect.sheet_roles(place), collect.sheet_which(place)
@@ -269,7 +270,7 @@ def main():
     a = a.parse_args()
     QApplication.instance() or QApplication([])
     species.use(species.HUMPBACK)
-    mine = checked(os.path.join(a.home, "model_performance", "manual_measurements"))
+    mine = checked(os.path.join(a.home, CHECKS, "model_performance", "manual_measurements"))
     print(f"{len(mine)} photos measured and checked by hand so far\n")
     against_morphometrix(a.home, mine)
     folders = [os.path.join(a.home, "models")]

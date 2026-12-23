@@ -40,7 +40,7 @@ In the points file, each width handle is `guess` (placed by the app), `placed` (
 
 Choose **Body condition** (or **Length**): the app finds the whale and places the body line and the widths. If it sees two or more whales, click the one you want. Wrong whale? Click the right one before changing anything. Press Esc to draw it by hand. Then check the points, drag any that are off, and save.
 
-The app uses the newest model for the species in `D:\whale_morphology\models` (folders such as `humpback_1`, made by `train.bat`). Models are too large for GitHub, so they are not in this repository. Without a model, you measure by hand.
+The app uses the newest model for the species in `D:\IMP\models` (folders such as `humpback_1`, made by `train.bat`). Models are too large for GitHub, so they are not in this repository. Without a model, you measure by hand.
 
 If the app says a library is missing, close it and double-click `update.bat`.
 
@@ -50,7 +50,7 @@ If the app says a library is missing, close it and double-click `update.bat`.
 
 ## Checking that it works
 
-Double-click `check_results.bat` whenever you like. It reads your hand measurements in `D:\whale_morphology\model_performance\manual_measurements` and writes:
+Double-click `check_results.bat` whenever you like. It reads your hand measurements in `D:\IMP\checks\model_performance\manual_measurements` and writes:
 
 - `Morphometrix_comparison\morphometrix_vs_app_summary.txt`: this app against MorphoMetriX, on the same photos
 - `model_performance\summary_humpback_N.txt`: the newest model against you, with no help. `all_models.csv` has one line per model
@@ -59,10 +59,10 @@ Double-click `check_results.bat` whenever you like. It reads your hand measureme
 
 Files belong together when they have the same name (`photo.jpg`, `photo.imp`, `photo.m.csv`). They can be in different folders.
 
-- **Add to training...** (under the list of photos) shows on the computer that has `D:\whale_morphology\training_data`. Choose a folder; everything inside it is searched. Nothing in it is changed. Then run `train.bat` whenever you want a new model.
+- **Add to training...** (under the list of photos) shows on the computer that has `D:\IMP\training_data`. Choose a folder; everything inside it is searched. Nothing in it is changed. Then run `train.bat` whenever you want a new model.
 - **Export for training...** is for everyone else. It makes one folder to send, with a folder for each species in it. **Add to training** can read that folder as it is.
 
-**Never trained on:** every photo in `D:\whale_morphology\model_performance`. Add a photo there, and the model can't learn from it.
+**Never trained on:** every photo in `D:\IMP\checks\model_performance`. Add a photo there, and the model can't learn from it.
 
 Where foam, spray or a fin hides the edge: first place all the points where you can see the edge, then make a smooth, streamlined shape through the rest.
 

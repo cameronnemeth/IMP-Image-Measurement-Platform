@@ -1,7 +1,7 @@
 # =============================================================================
 # make_checks.py: sets up the two folders that show how well the app works
 # =============================================================================
-# Run once, with make_checks.bat. In D:\whale_morphology it makes:
+# Run once, with make_checks.bat. In D:\IMP\checks it makes:
 #
 #   model_performance          how good is the model without any help?
 #     manual_measurements      100 photos, for a person to measure in the app
@@ -49,7 +49,7 @@ def sheet_rows(folders):
 
 
 def make(home, extra, say=print):
-    check, compare = os.path.join(home, "model_performance"), os.path.join(home, "Morphometrix_comparison")
+    check, compare = os.path.join(home, "checks", "model_performance"), os.path.join(home, "checks", "Morphometrix_comparison")
     if os.path.exists(os.path.join(check, "photos.csv")):
         say("The folders are already set up. Nothing was changed.")
         return None
@@ -104,7 +104,7 @@ def make(home, extra, say=print):
 
 if __name__ == "__main__":
     a = argparse.ArgumentParser()
-    a.add_argument("--home", default=r"D:\whale_morphology")
-    a.add_argument("--extra", default=r"D:\whale_morphology\extratrainingdata", help="where the photos of January 19 are")
+    a.add_argument("--home", default=r"D:\IMP")
+    a.add_argument("--extra", default=r"D:\IMP\archive\extratrainingdata", help="where the photos of January 19 are")
     a = a.parse_args()
     make(a.home, a.extra)
