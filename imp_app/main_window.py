@@ -25,6 +25,7 @@ from .core import measurements as ms
 from .panels import AgeClass, ImageBar, MeasurePanel, PreferencesPanel, menu_button
 from .quality_panel import QualityPanel
 from .species_dialog import SpeciesDialog
+from .updates import UpdateChecker
 
 TOOLS = [("length", "Length", "L"), ("body", "Body condition", "B"),
          ("area", "Area", "A"), ("fill", "Fill blowhole", "F")]
@@ -218,6 +219,13 @@ class MainWindow(QMainWindow):
         self.b_save_next = self._button("Save and next", self.save_next, "Ctrl+Enter", primary=True)
         self.b_person = self._button("", self.ask_name, "Your name: saved as \"Processed by\" in each .csv. Click to change it")
         self.b_person.setObjectName("person")
+        self.updates = UpdateChecker(self)
+        self.b_update = self._button(f"v{__version__}  ·  Check for updates", self._check_updates,
+                                     "Looks on GitHub for a newer version of IMP. Goes online only when you "
+                                     "click; nothing is installed.")
+        self.b_update.setObjectName("update")
+        self.updates.finished.connect(lambda: (self.b_update.setEnabled(True),
+                                               self.b_update.setText(f"v{__version__}  ·  Check for updates")))
         self._show_person()
         self.gear = QToolButton()
         self.gear.setFocusPolicy(Qt.NoFocus)
@@ -228,7 +236,7 @@ class MainWindow(QMainWindow):
             lay.addWidget(w)
         lay.addSpacing(10)
         lay.addWidget(self.filename, 1)
-        for w in (self.b_person, self.b_undo, self.b_redo, self.b_save, self.b_save_next, self.gear):
+        for w in (self.b_update, self.b_person, self.b_undo, self.b_redo, self.b_save, self.b_save_next, self.gear):
             lay.addWidget(w)
 
         self.gear.setIcon(theme.tool_icon("gear", theme.GREEN))
@@ -389,6 +397,11 @@ class MainWindow(QMainWindow):
             QShortcut(QKeySequence(str(n)), self, lambda n=n: self._press_score(n))
         for name, _, key in TOOLS:
             QShortcut(QKeySequence(key), self, lambda n=name: self.choose_tool(n))
+
+    def _check_updates(self):
+        self.b_update.setEnabled(False)
+        self.b_update.setText("Checking...")
+        self.updates.check()
 
     def _show_person(self):
         name = preferences.get("name", "")

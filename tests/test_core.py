@@ -310,3 +310,13 @@ def test_old_profiles_get_the_new_quality_check(tmp_path, monkeypatch):
     d["quality"][0]["scores"] = ["own", "wording", "here"]                             # someone's own is kept
     species.save(d)
     assert species.every()["spinner_dolphin"]["quality"][0]["scores"][0] == "own"
+
+
+def test_update_versions():
+    from imp_app import updates
+    assert updates.version_numbers("v0.15.0") == (0, 15, 0)
+    assert updates.version_numbers("0.10") == (0, 10, 0)
+    assert updates.version_numbers("0.10.0") > updates.version_numbers("0.9.9")
+    assert updates.version_numbers("latest") is None
+    tag, page = updates.read_release(b'{"tag_name": "v0.16.0", "html_url": "https://github.com/x/y/releases/tag/v0.16.0"}')
+    assert tag == "v0.16.0" and page.endswith("v0.16.0")

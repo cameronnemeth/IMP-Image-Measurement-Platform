@@ -115,6 +115,8 @@ def _stylesheet(k):
     #topbar QPushButton[primary="true"]:disabled {{ background: {DARK_RED}; color: #C98F8C; }}
     #topbar QToolButton::menu-indicator {{ image: none; }}
     #topbar QPushButton#person {{ background: {TEAL}; color: {WHITE}; }}
+    #topbar QPushButton#update {{ background: transparent; color: {WHITE}; border: 1px solid {WHITE}; }}
+    #topbar QPushButton#update:hover {{ background: rgba(255, 255, 255, 40); }}
     #topbar QPushButton#person:hover {{ background: {GREEN}; }}
 
     #tools {{ background: {k['window']}; border-bottom: 1px solid {k['border']}; }}

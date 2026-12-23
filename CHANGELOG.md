@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.0: version and Check for updates
+
+- The top bar shows the version, and "Check for updates" looks on GitHub for a newer release (like BEAT). IMP goes
+  online only when you click it, and never installs anything itself. While the repository is private, it says it
+  can't see the releases and offers the releases page in your browser
+
 ## 0.14.0: choosing the whale, and your name
 
 - Choosing among two or more whales, in the window and when measuring a whole folder, from the day's photogrammetry sheet:

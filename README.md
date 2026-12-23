@@ -92,3 +92,13 @@ If none is found, the usual drone in the Drone menu is assumed (Astro with APS-C
 Once: `.venv\Scripts\python -m pip install -e .[build]`. Then double-click `build_windows.bat`. It makes `dist\IMP-<version>-Windows.zip`: unzip it anywhere and double-click `IMP.exe`.
 
 For a release, change the version in `imp_app/__init__.py` and `pyproject.toml`, add to `CHANGELOG.md`, commit and push, then publish a release on GitHub. It builds the Windows and Mac downloads itself.
+
+## Making a new version
+
+1. Change the code and test it as usual.
+2. Change the version number in BOTH `imp_app/__init__.py` and `pyproject.toml` (e.g. 0.15.0 -> 0.15.1 for a fix,
+   0.16.0 for a new feature), and add what changed to `CHANGELOG.md`.
+3. Commit and push (GitHub Desktop).
+4. On github.com: Releases -> Draft a new release -> tag `v<version>` (e.g. `v0.15.0`) -> Publish release.
+   "Check for updates" in the app compares its own version with the newest release. It can only see releases
+   once the repository is public.
