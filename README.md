@@ -96,9 +96,9 @@ For a release, change the version in `imp_app/__init__.py` and `pyproject.toml`,
 ## Making a new version
 
 1. Change the code and test it as usual.
-2. Change the version number in BOTH `imp_app/__init__.py` and `pyproject.toml` (e.g. 0.15.0 -> 0.15.1 for a fix,
-   0.16.0 for a new feature), and add what changed to `CHANGELOG.md`.
+2. Change the version number in BOTH `imp_app/__init__.py` and `pyproject.toml` (e.g. 1.0.0 -> 1.0.1 for a fix,
+   1.1.0 for a new feature), and add what changed to `CHANGELOG.md`.
 3. Commit and push (GitHub Desktop).
-4. On github.com: Releases -> Draft a new release -> tag `v<version>` (e.g. `v0.15.0`) -> Publish release.
+4. On github.com: Releases -> Draft a new release -> tag `v<version>` (e.g. `v1.0.0`) -> Publish release.
    "Check for updates" in the app compares its own version with the newest release. It can only see releases
    once the repository is public.

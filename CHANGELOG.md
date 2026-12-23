@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0: first release
+
+- The first version for others to download. Same as 0.15.0 inside: only the version number changed
+
 ## 0.15.0: version and Check for updates
 
 - The top bar shows the version, and "Check for updates" looks on GitHub for a newer release (like BEAT). IMP goes
