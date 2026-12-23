@@ -1,0 +1,81 @@
+# =============================================================================
+# build.yml: GitHub tests the app and builds the Windows and Mac downloads
+# =============================================================================
+# THE MODEL: models are not in the repository. The build downloads them from
+# the pre-release "models" (tag: models), file humpback_N.zip, and packs the
+# newest into the app. To ship a new model: upload its zip there.
+#
+# WHEN it runs:
+#   - when you PUBLISH A RELEASE: the zips are added to it a few minutes later
+#   - by hand: GitHub -> Actions -> "Build the apps" -> Run workflow (the zips
+#     are then on that run's page, under Artifacts)
+# =============================================================================
+
+name: Build the apps
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, label: Windows }
+          - { os: macos-latest, label: Mac-AppleSilicon }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Install
+        run: python -m pip install -e ".[build,test]"
+      - name: Test
+        run: python -m pytest -q
+        env:
+          QT_QPA_PLATFORM: offscreen
+      - name: Get the model
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p downloaded imp_app/resources/models
+          gh release download models --pattern "humpback_*.zip" --dir downloaded
+          NEWEST=$(ls downloaded/humpback_*.zip | sort -V | tail -1)
+          echo "Packing $NEWEST into the app"
+          python -c "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall('imp_app/resources/models')" "$NEWEST"
+          ls -R imp_app/resources/models
+      - name: Build
+        run: python -m PyInstaller imp.spec --noconfirm --clean
+      - name: Check the model is in the app
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then ROOT=dist/IMP; else ROOT=dist/IMP.app; fi
+          find "$ROOT" -name points.onnx | grep -q . || { echo "The model is missing from the app"; exit 1; }
+      - name: Zip
+        run: |
+          VERSION=$(python -c "import imp_app as w; print(w.__version__)")
+          ZIP="IMP-${VERSION}-${{ matrix.label }}.zip"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            powershell -NoProfile -Command "Compress-Archive -Path 'dist/IMP' -DestinationPath '$ZIP' -Force"
+          else
+            ditto -c -k --keepParent dist/IMP.app "$ZIP"
+          fi
+          echo "ZIP=$ZIP" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ZIP }}
+          path: ${{ env.ZIP }}
+      - name: Add to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" "$ZIP" --clobber
