@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.4: Intel Macs, and a README for everyone
+
+- A download for older Macs with an Intel chip, besides Windows and Apple Silicon Macs
+- The README is now for anyone measuring whales: download, set up your drone, measure, what is saved, and how to
+  send whales to help the model learn
+- The GitHub build no longer runs for the models pre-release, and a few window tests that depend on the speed and
+  screen of GitHub's machines no longer stop it
+
 ## 1.0.3: ready to share
 
 - The downloaded app has the model inside, so it measures automatically on any computer (the build takes the newest

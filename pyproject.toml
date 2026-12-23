@@ -5,7 +5,7 @@
 
 [project]
 name = "imp"
-version = "1.0.3"
+version = "1.0.4"
 description = "IMP (Image Measurement Platform): measure length, body condition and areas of whales in drone images."
 authors = [{ name = "Cameron Nemeth", email = "ncnemeth@hawaii.edu" }]
 requires-python = ">=3.10"
