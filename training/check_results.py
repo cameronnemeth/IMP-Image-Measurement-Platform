@@ -124,8 +124,9 @@ def against_morphometrix(home, mine, say=print):
             continue
         photo, data, tl = mine[name]
         base = files.points_base(files.find_points(photo))
-        for f in [photo, *files.output_paths(base).values()]:
-            shutil.copy2(f, ours)
+        for f in [photo, *files.own_files(base)]:      # points files saved before 0.13 end in .whale_morphology
+            if os.path.exists(f):
+                shutil.copy2(f, ours)
         old, new = compare.read_csv(os.path.join(theirs, path)), compare.read_csv(base + ".m.csv")
         length = next((k[:-len("_w50.0")] for k in old if k.endswith("_w50.0")), "tl")
         if length not in old:
@@ -171,7 +172,7 @@ def model_check(home, mine, about, say=print):
     place = os.path.join(home, "model_performance")
     name, out = about["name"], os.path.join(place, f"automated_measurements_{about['name']}")
     os.makedirs(out, exist_ok=True)
-    rows, roles = [], collect.sheet_roles(place)
+    rows, roles, whiches = [], collect.sheet_roles(place), collect.sheet_which(place)
     for i, (photo_name, (photo, data, tl)) in enumerate(sorted(mine.items()), 1):
         say(f"  {i} of {len(mine)}  {photo_name}")
         copy = batch.copy_photo(photo, out)
@@ -181,9 +182,11 @@ def model_check(home, mine, about, say=print):
         # Choosing the whale, with no help
         image = batch.read_image(copy)
         photo_rgb = batch.colors(image)
-        found = model.whales(photo_rgb, about)
-        role = (batch.flight.find(copy) or {}).get("role", "") or roles.get(photo_name, "")
-        which, why = batch.choose(found, role)
+        sheet = batch.flight.find(copy) or {}
+        role = sheet.get("role", "") or roles.get(photo_name, "")
+        said = sheet.get("which", "") or whiches.get(photo_name, "")
+        found = model.whales(photo_rgb, about, calf=batch.wants_calf(role, said))
+        which, why = batch.choose(found, role, said)
         choice = "left for a person" if which is None else ("right" if same(found[which]) else "WRONG")
         # Placing the points, on the whale you measured
         middle = np.mean(np.array(tl["results"]["centers"]), 0)

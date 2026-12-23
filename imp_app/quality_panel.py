@@ -72,7 +72,7 @@ class QualityPanel(QWidget):
         self.scores, self.chosen = quality.clean(self.scores), None
         self.buttons, self.cards, self.bodies = {}, {}, {}
         box = column(label("Quality check", "heading"),
-                     label("Score the open one: click, or press 1, 2 or 3. Click a score again to clear it.", "note"),
+                     label("Score the open one: click, or press 1, 2 or 3. Up and Down arrows move between checks. Click a score again to clear it.", "note"),
                      margin=12)
         for check in quality.checks():
             name, card = check["name"], Card()
@@ -131,6 +131,23 @@ class QualityPanel(QWidget):
     def now(self):
         """The open one: the one clicked, or else the first without a score."""
         return self.chosen or next((name for name in quality.names() if self.scores[name] is None), None)
+
+    def move(self, step):
+        """Up or Down: open the check above or below."""
+        names = quality.names()
+        if not names:
+            return False
+        now = self.now()
+        i = names.index(now) if now in names else (-1 if step > 0 else len(names))
+        self.chosen = names[max(0, min(len(names) - 1, i + step))]
+        self.refresh()
+        return True
+
+    def keyPressEvent(self, e):
+        if e.key() in (Qt.Key_Up, Qt.Key_Down):
+            self.move(-1 if e.key() == Qt.Key_Up else 1)
+        else:
+            super().keyPressEvent(e)
 
     def score_now(self, n):
         if self.now():

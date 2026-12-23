@@ -25,6 +25,28 @@ def test_choosing_the_whale():
     assert batch.choose([mother, calf], "")[0] is None
 
 
+def test_choosing_by_the_sheet():
+    # Two adults facing left (rostrum first): their own right is the top of the screen
+    upper, lower = whale(0, 100, 1000), whale(100, 900, 1000)
+    assert batch.choose([lower, upper], "adult", "right")[0] == 1
+    assert batch.choose([lower, upper], "adult", "left")[0] == 0
+    assert batch.choose([lower, upper], "adult", "bottom")[0] == 0
+    # Two adults heading up the screen: their own left is the left of the screen
+    up = lambda x, y: np.array([[x, y], [x, y + 1000]], float)
+    assert batch.choose([up(1400, 0), up(500, 100)], "adult", "left (dark pecs)")[0] == 1
+    assert batch.choose([up(1400, 0), up(500, 100)], "adult", "Right (White pecs)")[0] == 0
+    # Facing opposite ways: left and right can't be told
+    assert batch.choose([upper, whale(1000, 900, -1000)], "adult", "right")[0] is None
+    assert batch.choose([lower, upper], "adult", "white pecs")[0] is None
+    # A calf at 80% of its mother's length (late in the season) is still the smallest
+    mother, calf = whale(0, 0, 1000), whale(100, 300, 800)
+    assert batch.choose([mother, calf], "calf")[0] == 1
+    assert batch.choose([mother, calf], "mother")[0] == 0
+    assert batch.choose([mother, calf], "adult", "mom")[0] == 0
+    # The mother is the whale closest to the calf, even beside an escort of the same size
+    assert batch.choose([whale(3000, 0, 1000), mother, whale(100, 300, 450)], "mother")[0] == 1
+
+
 def test_measuring_a_folder_in_the_window(tmp_path, monkeypatch):
     import json
     import os

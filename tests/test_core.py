@@ -109,21 +109,23 @@ def test_csv_matches_morphometrix(tmp_path):
     details = {"id": "0000", "focal": 25.0, "altitude": 0.0, "pixel": 0.0045, "notes": ""}
     m = whale()
     text = files.csv_text("C:\\Photos\\a.b.png", details, ms.results([m]))
-    assert text.startswith("Object,Value,Value_unit\r\nImage ID,0000,Metadata\r\nImage Path,C:/Photos/a.b.png,Metadata"
+    assert text.startswith("Object,Value,Value_unit\r\nProcessed by,,Metadata\r\nImage ID,0000,Metadata\r\nImage Path,C:/Photos/a.b.png,Metadata"
                            "\r\nFocal Length,25.0,Metadata\r\nAltitude,0.0,Metadata\r\nPixel Dimension,0.0045,Metadata"
                            "\r\nMirror Side,None,Metadata\r\nNotes,,Metadata\r\nTL,0.00,Meters\r\nTL_w5.0,0.00,Meters")
     rows = list(csv.reader(io.StringIO(text)))
-    assert len(rows) == 8 + 40
-    assert rows[28] == ["TL", "2000.00", "Pixels"]
-    assert [r[0] for r in rows[28:]] == ["TL"] + [f"TL_w{p}.0" for p in range(5, 100, 5)]
+    assert len(rows) == 9 + 40
+    assert rows[29] == ["TL", "2000.00", "Pixels"]
+    assert [r[0] for r in rows[29:]] == ["TL"] + [f"TL_w{p}.0" for p in range(5, 100, 5)]
 
 
 def test_csv_converts_when_altitude_is_given():
     details = {"id": "1", "focal": 24, "altitude": 30, "pixel": 0.00575, "notes": ""}
-    rows = list(csv.reader(io.StringIO(files.csv_text("a.png", details, [("TL", 1700, "length"), ("Left", 300, "area")]))))
+    rows = list(csv.reader(io.StringIO(files.csv_text("a.png", dict(details, processed_by="Cam"),
+                                                      [("TL", 1700, "length"), ("Left", 300, "area")]))))
+    assert rows[1] == ["Processed by", "Cam", "Metadata"]
     gsd = 0.00575 * 30 / 24
-    assert rows[8] == ["TL", f"{1700 * gsd:.2f}", "Meters"]
-    assert rows[9] == ["Left", f"{300 * gsd ** 2:.2f}", "Square Meters"]
+    assert rows[9] == ["TL", f"{1700 * gsd:.2f}", "Meters"]
+    assert rows[10] == ["Left", f"{300 * gsd ** 2:.2f}", "Square Meters"]
 
 
 def test_image_list_and_status(tmp_path):

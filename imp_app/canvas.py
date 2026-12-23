@@ -65,6 +65,8 @@ class Canvas(QWidget):
         self.scale, self.shift = 1.0, np.zeros(2)
         self.angle, self._turned = 0.0, None             # turned on screen only (R): the photo and its files never are
         self.role = ""                                   # which whale to measure, from the day's sheet
+        self.sheet = {}                                  # the day's sheet row for this photo (role, which)
+        self.on_arrow = None                             # Up/Down when no point is under the mouse (quality check)
         self.mouse, self.inside = np.zeros(2), False      # where the mouse is, and if it is over the photo
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.StrongFocus)
@@ -813,6 +815,9 @@ class Canvas(QWidget):
                 self.hover = None
         elif key in (Qt.Key_Delete, Qt.Key_Backspace) and self.selected is not None and not self.drawing:
             self.remove(self.selected)
+        elif key in (Qt.Key_Up, Qt.Key_Down) and not self.hover and self.on_arrow and \
+                self.on_arrow(-1 if key == Qt.Key_Up else 1):
+            pass                                          # moved through the quality check
         elif step and self.hover and not self.grab:       # nudge the point under the mouse
             i, part, j = self.hover
             before = copy.deepcopy(self.items)

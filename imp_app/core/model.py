@@ -31,6 +31,7 @@ from . import measurements as ms
 NOT_SURE = 0.93              # below this, the app says to check it closely
 TRIES = 8                    # clicks to try in one photo
 WHALE = 0.85                 # how sure it must be to count something as a whale without a click
+REAL = 0.5                   # with several found, how sure the close-up must be that it is a whale (not a fluke)
 MEAN, SPREAD = np.array([0.485, 0.456, 0.406], np.float32), np.array([0.229, 0.224, 0.225], np.float32)
 _built_in = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "resources", "models")
 _open = {}                   # the model in use, kept ready
@@ -154,10 +155,12 @@ def _stands_out(small):
     return far > max(0.2, 2.5 * np.median(far))
 
 
-def whales(photo, model, stop=lambda: False):
+def whales(photo, model, stop=lambda: False, calf=False):
     """The whales in the photo, found without a click: a list of (rostrum,
     notch). It clicks on whatever stands out from the water, one thing after
-    the other. A whale counts only if a click on its own middle finds it again."""
+    the other. A whale counts only if a click on its own middle finds it again.
+    calf: the sheet says calf or mother, so it also looks just beside each
+    whale, where a calf would be."""
     small, M = _small(photo, model)
     left, found = _stands_out(small), []
     y, x = np.mgrid[:left.shape[0], :left.shape[1]]
@@ -178,10 +181,50 @@ def whales(photo, model, stop=lambda: False):
                 t = np.clip(((x - a[0]) * d[0] + (y - a[1]) * d[1]) / (d @ d), 0, 1)
                 left &= np.hypot(x - a[0] - t * d[0], y - a[1] - t * d[1]) > 0.11 * np.hypot(*d)
         left &= np.hypot(x - at[1], y - at[0]) > max(1.5 * deep[at], 12)
+    if calf:
+        found += _beside(small, M, model, found, _stands_out(small), stop)
     # A fluke can look like a small whale: leave out short ones that start at the end of a longer one
     size = [np.hypot(*(q[1] - q[0])) for q in found]
-    return [p for p, n in zip(found, size) if not any(
+    found = [p for p, n in zip(found, size) if not any(
         n < 0.5 * m and np.hypot(*(p[:, None] - q[None, 1:]).reshape(-1, 2).T).min() < 0.12 * m for q, m in zip(found, size))]
+    # A tail fluke whose whale is underwater can still look like a small whale. With more than one, keep only
+    # those the close-up network also takes for a whale (real whales score about 0.94-0.98, flukes under 0.25)
+    if len(found) > 1 and not stop():
+        real = [p for p in found if (seen := look(photo, p.mean(0), model)) is not None and seen["sure"] > REAL]
+        found = real or found
+    return found
+
+
+def _beside(small, M, model, found, out, stop):
+    """A calf right beside its mother is easy to miss: the search above
+    clears the area around each whale it finds. So it also clicks just beside
+    each whale's body, where something stands out from the water, and keeps
+    any new whale it finds there (a click on its own middle must find it again)."""
+    more = []
+    for whale in list(found):
+        a, b = _move(M, whale)
+        d = b - a
+        length = np.hypot(*d)
+        if length < 20:
+            continue
+        across = np.array([-d[1], d[0]]) / length
+        for t in (0.25, 0.45, 0.65):
+            for off in (0.17, 0.27):
+                for sign in (1, -1):
+                    if stop():
+                        return more
+                    at = a + t * d + sign * off * length * across
+                    x, y = int(round(at[0])), int(round(at[1]))
+                    if not (0 <= y < out.shape[0] and 0 <= x < out.shape[1]) or not out[y, x]:
+                        continue
+                    ends, sure = _ends(small, M, _move(_back(M), at), model)
+                    size = np.hypot(*(ends[1] - ends[0]))
+                    if sure <= WHALE or size < 20 or any(_same(ends, q) for q in found + more):
+                        continue
+                    again, sure = _ends(small, M, ends.mean(0), model)
+                    if sure > WHALE and _same(ends, again) and not any(_same(again, q) for q in found + more):
+                        more.append(again)
+    return more
 
 
 def look(photo, click, model):

@@ -3,7 +3,9 @@
 # =============================================================================
 # When one of those tools is chosen and the photo has no length yet:
 #   one whale found       it is measured straight away
-#   two or more found     they are marked, and you click the one you want
+#   two or more found     the day's sheet chooses when it is clear (core/choose.py:
+#                         calf, mother, left/right...) and that one is measured;
+#                         otherwise they are marked, and you click the one you want
 #   none found            you click the whale
 # Esc at any time: draw it by hand. If it took the wrong whale, click the right
 # one (until you have changed something).
@@ -20,6 +22,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from . import preferences
 from .core import measurements as ms
 from .core import model, species
+from .core.choose import choose, wants_calf
 
 WAIT = 300                   # ms on a photo before it starts, so you can page through photos quickly
 
@@ -40,6 +43,7 @@ class AutoMeasure(QObject):
     def new_photo(self):
         self.stop()
         self.found = self.seen = self.about = None         # whales in the photo, and the last one measured
+        self.picked = ""                                   # why the sheet chose this whale, if it did
         self.by_hand = self.tried = False
 
     def stop(self):
@@ -105,12 +109,13 @@ class AutoMeasure(QObject):
         self.worker.submit(go)
 
     def _look_for_whales(self):
-        photo = self.canvas.colors()
+        photo, sheet = self.canvas.colors(), getattr(self.canvas, "sheet", None) or {}
 
         def work(about, stop):
-            found = model.whales(photo, about, stop)
-            one = len(found) == 1 and not stop()
-            return {"about": about, "found": found, "seen": model.look(photo, found[0].mean(0), about) if one else None}
+            found = model.whales(photo, about, stop, calf=wants_calf(sheet.get("role", ""), sheet.get("which", "")))
+            which, why = choose(found, sheet.get("role", ""), sheet.get("which", "")) if found else (None, "")
+            seen = model.look(photo, found[which].mean(0), about) if which is not None and not stop() else None
+            return {"about": about, "found": found, "seen": seen, "picked": why if len(found) > 1 and seen is not None else ""}
         self._run(work)
 
     # ---- Clicking a whale --------------------------------------------------------------
@@ -136,6 +141,7 @@ class AutoMeasure(QObject):
                                   + species.how_to_click())
         self.about = result["about"]
         self.found = result.get("found", self.found)
+        self.picked = result.get("picked", "") if "found" in result else ""
         seen = result["seen"]
         if "widths" in result:
             self._show("")
@@ -164,6 +170,8 @@ class AutoMeasure(QObject):
 
     def _advice(self, m):
         text = "Check every point and drag any that are off.  Wrong whale? Click the right one."
+        if self.picked:
+            text = f"{len(self.found)} whales: measured {self.picked}.  " + text
         if m["model"]["sure"] < model.NOT_SURE or m["model"]["strays"]:
             text = "It is not sure about part of this whale, so check closely.  " + text
         if self.about["species"] != species.now["id"]:

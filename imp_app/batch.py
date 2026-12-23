@@ -4,13 +4,11 @@
 # The model measures every photo in a folder that is not measured yet, and saves
 # the same four files as Save does. Nothing measured before is changed.
 #
-# Which whale? With one whale found in the photo, that one (whatever the sheet
-# says: you see it when you review it). With two or more, the role in the
-# day's photogrammetry sheet decides when it is clear:
-#   calf      the smallest whale, if it is clearly smaller than the others
-#   mother    the large whale nearest to a clearly smaller whale (her calf)
-# Otherwise (two adults, an escort, no sheet) the photo is left for you: it
-# opens with the whales marked and the sheet's role above it, and you click.
+# Which whale? See core/choose.py: one whale found is always measured; with two
+# or more, the day's photogrammetry sheet decides when it is clear (calf =
+# the smallest, mother = the whale closest to the calf, left/right = the
+# whales' own sides). Otherwise the photo is left for you: it opens with the
+# whales marked and the sheet's role above it, and you click.
 #
 # Everything the model measures is marked "not checked" in the list of photos
 # (a ring with a red dot) until a person opens it, checks it and saves it. Only
@@ -33,45 +31,12 @@ from PySide6.QtWidgets import QMessageBox, QProgressDialog
 
 from . import APP_NAME, __version__, drawing, preferences
 from .core import files, flight, model, quality, species
+from .core.choose import choose, wants_calf  # noqa: F401  (choose is used by the report scripts too)
 from .core import measurements as ms
 
-SMALLER = 0.75             # a calf is less than this share of the length of the whales around it
 
 
 # ---- Which whale -------------------------------------------------------------------
-def choose(found, role):
-    """found: (rostrum, notch) of each whale. role: from the day's sheet.
-    Gives (which one, or None, and why)."""
-    if not found:
-        return None, "no whale was found"
-    group = species.group_for(role or "") or ""
-    if len(found) == 1:
-        return 0, "the only whale"                        # whatever the sheet says: checked when it is reviewed
-    size = np.array([np.hypot(*(np.asarray(f[1]) - f[0])) for f in found])
-    middle = np.array([np.mean(f, 0) for f in found])
-    small = size < SMALLER * size.max()                   # calves
-    if group == "calf":
-        order = np.argsort(size)
-        if size[order[0]] < SMALLER * size[order[1]]:
-            return int(order[0]), "the calf: clearly the smallest"
-        return None, "the sheet says calf, but no whale is clearly smaller than the others"
-    if "mother" in (role or "").lower():
-        big = np.flatnonzero(~small)
-        if not small.any():
-            return None, "the sheet says mother, but there is no calf beside her"
-        if len(big) == 1:
-            return int(big[0]), "the mother: the large whale beside the calf"
-        calf = middle[small][np.argmin(size[small])]
-        far = np.hypot(*(middle[big] - calf).T)
-        order = np.argsort(far)
-        if far[order[0]] < 0.6 * far[order[1]]:
-            return int(big[order[0]]), "the mother: the large whale nearest the calf"
-        return None, "the sheet says mother, but two large whales are about as close to the calf"
-    if not role:
-        return None, f"{len(found)} whales, and no role in a photogrammetry sheet"
-    return None, f"{len(found)} whales, and the sheet says {role}"
-
-
 # ---- Measuring one photo -----------------------------------------------------------
 def colors(image):
     """A QImage as numbers: height x width x (red, green, blue)."""
@@ -99,9 +64,10 @@ def measure(path, about, click=None, base=None, style=None):
     photo = colors(image)
     camera = flight.find(path)
     role = (camera or {}).get("role", "")
-    found = model.whales(photo, about) if click is None else []
+    which_text = (camera or {}).get("which", "")
+    found = model.whales(photo, about, calf=wants_calf(role, which_text)) if click is None else []
     if click is None:
-        which, why = choose(found, role)
+        which, why = choose(found, role, which_text)
         if which is None:
             return {"status": "ask" if found else "none", "why": why, "found": found, "role": role}
         click = np.mean(found[which], 0)
@@ -124,7 +90,9 @@ def save(path, image, base, items, details, settings_from, style=None):
     """Writes the .csv, the picture and the points file, as Save does."""
     paths = files.output_paths(base)
     scores = {name: None for name in quality.names()}
-    files.write_text(paths["csv"], files.csv_text(path, details, ms.results(items), quality.rows(scores)))
+    who = preferences.get("name", "")
+    by = f"{who} (measured by the model, not checked yet)" if who else "the model, not checked yet"
+    files.write_text(paths["csv"], files.csv_text(path, dict(details, processed_by=by), ms.results(items), quality.rows(scores)))
     files.write_text(paths["points"], json.dumps({
         "app": APP_NAME, "version": __version__, "saved": time.strftime("%Y-%m-%d %H:%M:%S"),
         "image": os.path.basename(path), "image_size": [image.width(), image.height()],

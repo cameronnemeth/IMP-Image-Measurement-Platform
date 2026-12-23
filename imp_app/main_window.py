@@ -13,7 +13,7 @@ from PySide6.QtCore import QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import (
     QActionGroup, QColor, QDesktopServices, QIcon, QImageReader, QKeySequence, QPainter, QPen, QPixmap, QShortcut)
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QListWidget,
+    QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLabel, QListWidget,
     QListWidgetItem, QMainWindow, QMenu, QMessageBox, QProgressBar, QPushButton, QSplitter, QTableWidget,
     QTableWidgetItem, QTabWidget, QTextBrowser, QToolButton, QVBoxLayout, QWidget)
 
@@ -33,7 +33,9 @@ NAMES = {"length": ["TL"], "body": ["TL"], "area": ["Left", "Right"], "fill": ["
 HELP = """
 <h2>Measuring automatically</h2>
 <p>In <b>Body condition</b> (or <b>Length</b>), the app finds the whale and places the line and the widths. If there are two or
-more whales, click the one you want. If it measured the wrong whale, click the right one before changing anything. To draw it
+more whales, the day's photogrammetry sheet chooses when it is clear: the calf is the smallest whale, the mother the whale
+closest to the calf, and "left" or "right" are the whales' own sides (the way they face, not the screen's). Otherwise, click the
+one you want. If it measured the wrong whale, click the right one before changing anything. To draw it
 yourself, press <b>Esc</b>. The points are white until you have checked them: drag any that are off, click a white one to lock
 it in, or save and choose <b>Mark as checked</b>. The app can be wrong, most often near the tail, under foam, and where a
 pectoral fin hides the edge.</p>
@@ -59,8 +61,8 @@ there. Or press <b>R</b> to turn the view so the whale lies flat. Press <b>R</b>
 <b>]</b> turn it 5° at a time (with Shift: 1°). Only the view turns: the photo and everything saved stay as they are.</p>
 <h2>Measuring a whole folder</h2>
 <p>⚙ → <b>Measure a whole folder</b>: the model measures every photo of the open folder that is not measured yet, and saves the
-four files beside each one. With two or more whales, the role in the day's photogrammetry sheet picks the calf, or the mother
-beside her calf. Where that isn't clear, the photo is left for you: open it and click the whale.</p>
+four files beside each one. With two or more whales, the day's photogrammetry sheet chooses the same way (calf, mother,
+left/right...). Where that isn't clear, the photo is left for you: open it and click the whale.</p>
 <p>A ring with a red dot in the list means the model measured it and nobody has checked it yet. Open it, check every point and
 save it. <b>Only what is left to do</b> shows just those, and the photos still to measure.</p>
 <h2>Training the model</h2>
@@ -69,8 +71,11 @@ that you can send. Files belong together when they have the same name, so photos
 Whoever keeps the training data uses <b>Add to training</b> on that folder. Whales with unchecked points are left out.</p>
 <h2>Quality check</h2>
 <p>In the <b>Quality check</b> tab, score seven things from 1 (good) to 3 (poor). With that tab open you can just press
-<b>1</b>, <b>2</b> or <b>3</b>, and it moves to the next one. The raw scores go at the bottom of the .m.csv, as <i>NA</i> if you
+<b>1</b>, <b>2</b> or <b>3</b>, and it moves to the next one. The <b>Up</b> and <b>Down</b> arrows move between the checks. The raw scores go at the bottom of the .m.csv, as <i>NA</i> if you
 skip them.</p>
+<h2>Your name</h2>
+<p>The box with your name in the top bar is saved as <i>Processed by</i> in the first row of every .m.csv you save. Click it to
+change it. Photos the model measures in a whole folder say "measured by the model, not checked yet" until someone saves them.</p>
 <h2>Blowholes</h2>
 <p>Press <b>F</b>, zoom in, check the name at the top (Left or Right), and click the dark part. Adjust the edge with
 the slider, or drag its points. You can also outline it by hand with <b>A</b>.</p>
@@ -164,6 +169,7 @@ class MainWindow(QMainWindow):
         self.canvas.options.update(line=preferences.get("line", "smooth"), segments=preferences.get("segments", 20),
                                    follow=preferences.get("follow", True))
         self.canvas.namer = self._take_name
+        self.canvas.on_arrow = lambda step: self._arrow(step)
         self.measure, self.looks_panel = MeasurePanel(self.canvas), PreferencesPanel(self.canvas)
         self.details, self.quality = ImageBar(), QualityPanel()
         self._build()
@@ -210,6 +216,9 @@ class MainWindow(QMainWindow):
         self.b_redo = self._button("Redo", self.canvas.redo, "Ctrl+Y")
         self.b_save = self._button("Save", self.save, "Ctrl+S")
         self.b_save_next = self._button("Save and next", self.save_next, "Ctrl+Enter", primary=True)
+        self.b_person = self._button("", self.ask_name, "Your name: saved as \"Processed by\" in each .csv. Click to change it")
+        self.b_person.setObjectName("person")
+        self._show_person()
         self.gear = QToolButton()
         self.gear.setFocusPolicy(Qt.NoFocus)
         self.gear.setPopupMode(QToolButton.InstantPopup)
@@ -219,7 +228,7 @@ class MainWindow(QMainWindow):
             lay.addWidget(w)
         lay.addSpacing(10)
         lay.addWidget(self.filename, 1)
-        for w in (self.b_undo, self.b_redo, self.b_save, self.b_save_next, self.gear):
+        for w in (self.b_person, self.b_undo, self.b_redo, self.b_save, self.b_save_next, self.gear):
             lay.addWidget(w)
 
         self.gear.setIcon(theme.tool_icon("gear", theme.GREEN))
@@ -380,6 +389,31 @@ class MainWindow(QMainWindow):
             QShortcut(QKeySequence(str(n)), self, lambda n=n: self._press_score(n))
         for name, _, key in TOOLS:
             QShortcut(QKeySequence(key), self, lambda n=name: self.choose_tool(n))
+
+    def _show_person(self):
+        name = preferences.get("name", "")
+        self.b_person.setText(f"\u270e  {name}" if name else "\u270e  Your name?")
+
+    def ask_name(self, first=False):
+        """Who is measuring: saved as "Processed by" at the top of each .csv."""
+        text = ("Welcome to IMP! What is your name? It is saved as \"Processed by\" at the top of every "
+                ".csv you save, and shown in the top bar, where you can change it." if first else
+                "Your name, saved as \"Processed by\" at the top of every .csv you save:")
+        name, ok = QInputDialog.getText(self, "Your name", text, text=preferences.get("name", ""))
+        if ok:
+            preferences.put("name", name.strip())
+        self._show_person()
+
+    def first_time(self):
+        """Asks for your name the first time the app opens."""
+        if not preferences.get("asked_name", False):
+            preferences.put("asked_name", True)
+            if not preferences.get("name", ""):
+                self.ask_name(first=True)
+
+    def _arrow(self, step):
+        """Up/Down move through the quality check when it is showing."""
+        return bool(self.tabs.currentWidget() is self.quality and self.image_path and self.quality.move(step))
 
     def _press_score(self, n):
         if self.tabs.currentWidget() is self.quality and self.image_path:
@@ -710,6 +744,7 @@ class MainWindow(QMainWindow):
         self.details.show_camera(camera, str((data or {}).get("camera_settings_from", "")))
         self.whale.setText(self._which_whale(camera))
         self.canvas.role = self.whale.text()
+        self.canvas.sheet = camera or {}                     # role and which whale, for choosing among several
         self.whale.setVisible(False)                         # shown on the photo instead (canvas.role)
         self.canvas.show_image(image, items)
         self.canvas.auto.new_photo()
@@ -921,7 +956,8 @@ class MainWindow(QMainWindow):
         paths, details = files.output_paths(base), self.details.get()
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            text = files.csv_text(self.image_path, details, ms.results(items), quality.rows(self.quality.scores))
+            text = files.csv_text(self.image_path, dict(details, processed_by=preferences.get("name", "")),
+                                  ms.results(items), quality.rows(self.quality.scores))
             points = self._points_file(items, details)
             picture = self.canvas.picture()
             # The picture is the slow one: write it under another name, then swap them in together
@@ -1142,6 +1178,7 @@ def run():
     theme.apply(app, preferences.get("theme", "light"))
     window = MainWindow()
     window.show()
+    QTimer.singleShot(400, window.first_time)              # the first time: asks for your name
     open_files.listen(window)
     try:
         if open_files.register():

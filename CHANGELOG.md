@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.14.0: choosing the whale, and your name
+
+- Choosing among two or more whales, in the window and when measuring a whole folder, from the day's photogrammetry sheet:
+  the calf is the smallest whale (calves are born at about a third of their mother's length; now also late in the season, up
+  to 85% of the next whale), the mother is the whale closest to the calf, and "left"/"right" in "which whale to measure" are
+  the whales' own sides, from the way they face. Also front/back, top/bottom and middle. When it isn't clear, you click, as
+  before. Wrong whale? Click the right one
+- Calves beside their mothers: after finding a whale, it also looks just beside her body, where a calf would be
+- Your name: asked the first time IMP opens, shown in the top bar (click to change), and saved as "Processed by" in the
+  first row of every .m.csv
+- Quality check: Up and Down arrows move between the checks
+- check_results.bat: works with photos saved before 0.13, and uses "which whale" from the sheet
+
 ## 0.13.0: the app is now IMP
 
 - New name and logo: IMP, Image Measurement Platform. The code folder is now `imp_app` (was `whale_morphology`), and the

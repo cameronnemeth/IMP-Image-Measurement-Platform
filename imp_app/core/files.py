@@ -153,8 +153,9 @@ def percent_name(name, fraction):
 
 def csv_text(image, details, results, extra=()):
     """The .csv's contents. results: a list of (name, pixels, 'length' or
-    'area'), in order. Layout: details, then every result in meters, then
-    every result in pixels, then extra rows (the quality scores)."""
+    'area'), in order. Layout: who processed it, details, then every result
+    in meters, then every result in pixels, then extra rows (the quality
+    scores)."""
     focal, altitude = float(details["focal"]), float(details["altitude"])
     pixel = float(details["pixel"])
     m = pixel * altitude / focal if focal else 0.0   # meters per pixel (0 when altitude is 0)
@@ -162,6 +163,7 @@ def csv_text(image, details, results, extra=()):
     w = csv.writer(out)                              # Windows line ends, as MorphoMetriX writes
     w.writerows([
         ["Object", "Value", "Value_unit"],
+        ["Processed by", details.get("processed_by", ""), "Metadata"],
         ["Image ID", details["id"], "Metadata"],
         ["Image Path", image.replace("\\", "/"), "Metadata"],
         ["Focal Length", focal, "Metadata"],

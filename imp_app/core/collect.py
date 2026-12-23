@@ -152,6 +152,17 @@ def sheet_roles(folder):
     return roles
 
 
+def sheet_which(folder):
+    """"Which whale to measure", from every photogrammetry sheet in the folder: NAME -> text."""
+    which = {}
+    for here, _, names in os.walk(folder):
+        for n in names:
+            if re.search(r"photogrammetry_sheet.*\.csv$", n, re.I):
+                which.update({re.sub(r"\.(png|jpe?g|tiff?)$", "", r.get("filename") or "", flags=re.I):
+                              (r.get("which_whale_measure") or "").strip() for r in read_table(os.path.join(here, n))})
+    return which
+
+
 def read_table(path):
     if not os.path.isfile(path):
         return []
