@@ -51,6 +51,7 @@ you'd rather work out metres later (for example with altitudes corrected in your
 ## 3. Measuring a photo
 
 1. **Open folder** (top left) and choose the folder with your photos. They are listed on the left.
+   Check that the **species** (top left) is right: each measurement remembers it.
 2. Choose **Body condition** (or **Length** for length only, or **Area**).
 3. The model finds the whale and places the line and the widths.
    - Two or more whales? Click the one to measure. Wrong whale? Click the right one before changing anything.
@@ -113,10 +114,12 @@ The model gets better with every whale it learns from, and other species need wh
 measured whales in IMP, you can send them:
 
 1. Measure and **check** your whales in IMP (only checked whales are used).
+   Please **double-check the species** was set right (top left) while measuring: IMP sorts the whales you send by
+   that, so a pilot whale measured with *Humpback whale* selected would be taught to the humpback model.
 2. ⚙ → **Export for training…** and choose the folder with your photos (folders inside it are included).
    IMP copies the photos and their measurements into **one new folder**. Your own files are not changed.
 3. Zip that folder and share it with **Cameron Nemeth, ncnemeth@hawaii.edu**: a Google Drive, Dropbox or
-   OneDrive link works best (photos are large). Please say which species they are.
+   OneDrive link works best (photos are large).
 
 **Other species:** the species menu (top left) → **New species** copies the humpback settings; change what is
 different. Until there is a model for that species, IMP uses the humpback model and says so. It still finds the whale
